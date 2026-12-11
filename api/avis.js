@@ -17,7 +17,13 @@ async function json() { var v = await db.apply(null, arguments); return v ? JSON
 function pack(show, user) { return Buffer.from(JSON.stringify([show, user])).toString("base64url"); }
 function unpack(id) { try { return JSON.parse(Buffer.from(String(id), "base64url").toString()); } catch (e) { return ["", ""]; } }
 function view(c) { return { id: pack(c.show, c.user), body: c.body, show_id: c.show, show_name: c.name, hidden: c.hidden, reports: c.reports, created_at: c.at, users: { pseudo: c.pseudo } }; }
-async function drop(show, user) { await db("HDEL", "c:" + show, user); await db("ZREM", "cidx", pack(show, user)); }
+async function drop(show, user) { await db("HDEL", "c:" + show, user); await db("ZREM", "cidx", pack(show, user)); await db("DEL", "r:" + pack(show, user)); }
+async function replies(cid) { return (await db("HVALS", "r:" + cid)).map(function (v) { return JSON.parse(v); }).sort(function (a, b) { return a.at < b.at ? -1 : 1; }); }
+async function people(ids) {
+  var set = Array.from(new Set(ids)), map = {};
+  if (set.length) (await db.apply(null, ["MGET"].concat(set.map(function (i) { return "p:" + i; })))).forEach(function (v, n) { map[set[n]] = v ? JSON.parse(v) : {}; });
+  return map;
+}
 function mac(s) { return crypto.createHmac("sha256", "avis:" + KEY).update(s).digest("base64url"); }
 function same(a, b) { return crypto.timingSafeEqual(Buffer.from(mac(a)), Buffer.from(mac(b))); }
 function sha(v) { return crypto.createHash("sha256").update(v).digest("hex"); }
@@ -50,14 +56,16 @@ module.exports = async function (req, res) {
       if (!E.MOD_PASSWORD || !same(String(b.mod || ""), E.MOD_PASSWORD)) return out(401, { error: "Mot de passe modération incorrect" });
       var t = unpack(b.id), c = t[0] ? await json("HGET", "c:" + t[0], t[1]) : null;
       if (c && op === "modDel") await drop(c.show, c.user);
+      if (c && op === "modDelReply") await db("HDEL", "r:" + b.id, String(b.rid));
       if (c && op === "modShow") { c.hidden = false; c.reports = []; await db("HSET", "c:" + c.show, c.user, JSON.stringify(c)); }
       if (c && op === "modBan") {
         await db("SADD", "ban", c.user);
-        for (var id of await db("ZRANGE", "cidx", 0, -1)) { var x = unpack(id); if (x[1] === c.user) await drop(x[0], x[1]); }
+        for (var id of await db("ZRANGE", "cidx", 0, -1)) { var x = unpack(id); if (x[1] === c.user) await drop(x[0], x[1]);
+          else for (var rr of await replies(id)) if (rr.user === c.user) await db("HDEL", "r:" + id, rr.rid); }
         for (var sh of await db("SMEMBERS", "uv:" + c.user)) await db("HDEL", "v:" + sh, c.user);
       }
       var all = [];
-      for (var i of await db("ZRANGE", "cidx", 0, 199, "REV")) { var y = unpack(i), z = await json("HGET", "c:" + y[0], y[1]); if (z) all.push(view(z)); }
+      for (var i of await db("ZRANGE", "cidx", 0, 199, "REV")) { var y = unpack(i), z = await json("HGET", "c:" + y[0], y[1]); if (z) all.push(Object.assign(view(z), { replies: (await replies(i)).map(function (q) { return { rid: q.rid, body: q.body, pseudo: q.pseudo, reports: q.reports.length }; }) })); }
       return out(200, { list: all });
     }
 
@@ -69,6 +77,27 @@ module.exports = async function (req, res) {
       if (!me) return out(401, { error: "Crée un profil d'abord" });
       if (await db("SISMEMBER", "ban", me)) return out(403, { error: "Profil bloqué" });
       if (limited("w" + ip, 20, 60000)) return out(429, { error: "Doucement, réessaie dans une minute" });
+    }
+    var ref = unpack(b.id), parent = (op === "reply" || op === "report" || op === "delReply") ? await json("HGET", "c:" + ref[0], ref[1]) : null;
+    var rk = parent ? "r:" + pack(ref[0], ref[1]) : "";
+    if (op === "post" || op === "reply") {
+      var av = /^[\w:]{1,40}$/.test(String(b.avatar || "")) ? String(b.avatar || "") : "";
+      var photo = /^data:image\/jpeg;base64,[A-Za-z0-9+\/=]{20,160000}$/.test(String(b.photo)) ? b.photo : "";
+      await db("SET", "p:" + me, JSON.stringify({ avatar: av, photo: photo }));
+    }
+    if (op === "reply") {
+      var rt = clean(b.body).slice(0, 300);
+      if (!parent || parent.hidden) return out(404, { error: "Commentaire introuvable" });
+      if (rt.length < 2 || PUB.test(rt)) return out(400, { error: "Réponse vide ou publicitaire" });
+      var have = await replies(pack(ref[0], ref[1]));
+      if (have.length >= 50 || have.filter(function (q) { return q.user === me; }).length >= 5) return out(429, { error: "Limite de réponses atteinte" });
+      var rid = Date.now().toString(36) + crypto.randomBytes(4).toString("hex");
+      await db("HSET", rk, rid, JSON.stringify({ rid: rid, user: me, pseudo: pseudo, body: rt, at: new Date().toISOString(), reports: [] }));
+    }
+    if (parent && (op === "delReply" || (op === "report" && b.rid))) {
+      var q = await json("HGET", rk, String(b.rid));
+      if (q && op === "delReply" && q.user === me) await db("HDEL", rk, q.rid);
+      if (q && op === "report" && q.reports.indexOf(me) < 0) { q.reports.push(me); await db("HSET", rk, q.rid, JSON.stringify(q)); }
     }
     if (op === "post") {
       var text = clean(b.body).slice(0, 600);
@@ -85,16 +114,20 @@ module.exports = async function (req, res) {
       if (b.v === 1 || b.v === -1) { await db("HSET", "v:" + show, me, b.v); await db("SADD", "uv:" + me, show); }
       else await db("HDEL", "v:" + show, me);
     }
-    if (op === "report") {
+    if (op === "report" && !b.rid) {
       var w = unpack(b.id), r = await json("HGET", "c:" + w[0], w[1]);
       if (r && r.reports.indexOf(me) < 0) { r.reports.push(me); if (r.reports.length >= 3) r.hidden = true; await db("HSET", "c:" + w[0], w[1], JSON.stringify(r)); }
     }
     var cm = (await db("HVALS", "c:" + show)).map(function (v) { return JSON.parse(v); }).sort(function (p, q) { return p.at < q.at ? 1 : -1; });
     var votes = (await db("HVALS", "v:" + show)).map(Number);
+    var shown = cm.filter(function (c) { return !c.hidden || c.user === me; }).slice(0, 100);
+    for (var c2 of shown) c2.replies = (await replies(pack(c2.show, c2.user))).filter(function (q) { return q.reports.length < 3 || q.user === me; });
+    var who = await people([].concat.apply([], shown.map(function (c) { return [c.user].concat(c.replies.map(function (q) { return q.user; })); })));
+    function face(x) { return { pseudo: x.pseudo, avatar: (who[x.user] || {}).avatar || "", photo: (who[x.user] || {}).photo || "", body: x.body, at: x.at, mine: x.user === me }; }
     return out(200, {
       up: votes.filter(function (v) { return v === 1; }).length, down: votes.filter(function (v) { return v === -1; }).length,
       vote: me ? +(await db("HGET", "v:" + show, me) || 0) : 0,
-      list: cm.filter(function (c) { return !c.hidden || c.user === me; }).slice(0, 100).map(function (c) { return { id: pack(c.show, c.user), body: c.body, at: c.at, pseudo: c.pseudo, mine: c.user === me }; })
+      list: shown.map(function (c) { return Object.assign(face(c), { id: pack(c.show, c.user), replies: c.replies.map(function (q) { return Object.assign(face(q), { rid: q.rid }); }) }); })
     });
   } catch (e) { console.error(e); return out(500, { error: "Erreur serveur" }); }
 };
