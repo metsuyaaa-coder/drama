@@ -3446,14 +3446,14 @@ function epBarHtml(s, si, multi) {
 function epCardHtml(s, i, ep, k, seen, isNext) {
   var n = (ep.sources || []).length, fresh = !seen && isRecent(ep.air_date), today = new Date().toISOString().slice(0, 10);
   var key = esc(s.id) + "|" + i + "|" + esc(ep.number), th = epThumb(s, ep);
-  var air = ep.air_date ? (ep.air_date <= today ? "Diffusé" : "Bientôt") : "";
+  var aired = !!ep.air_date && ep.air_date <= today;
   var meta = [fmtRuntime(ep.runtime || s.eprt), fmtDateShort(ep.air_date), +ep.vote > 0 ? "★ " + (+ep.vote).toFixed(1).replace(".", ",") : ""].filter(Boolean).map(function (x) { return "<span>" + esc(x) + "</span>"; });
   if (!n) meta.push('<span class="off">Sans source</span>'); else if (n > 1 && isHead()) meta.push("<span>" + n + " sources</span>");
   var img = th ? '<img src="' + esc(th) + '" alt="" loading="lazy" decoding="async">' : '<span class="epno">' + esc(ep.number) + "</span>";
   var thumb = n ? '<button type="button" class="epimg" data-playep="' + key + '" aria-label="Lire l\'épisode ' + esc(ep.number) + '">' + img + '<span class="epplay">' + PLAYICON + '</span></button>' : '<div class="epimg off">' + img + "</div>";
   var ov = String(ep.overview || "").trim();
   return '<article class="epc' + (seen ? " seen" : "") + (isNext ? " next" : "") + '" style="--k:' + Math.min(k, 12) + '"><div class="epth">' + thumb +
-    '<span class="bdg st">' + PLAYICON + 'À suivre</span>' + (air ? '<span class="bdg air">' + air + "</span>" : "") + '</div>' +
+    '<span class="bdg st" title="En cours" aria-label="En cours">' + PLAYICON + '</span>' + (aired ? '<span class="bdg air ok" title="Diffusé" aria-label="Diffusé"><i></i></span>' : '<span class="bdg air soon">Bientôt</span>') + '</div>' +
     '<b class="epti">' + esc(ep.number) + ". " + esc(ep.name || "Épisode " + ep.number) + (fresh ? " " + newBadge("Nouveau") : "") + "</b>" +
     '<div class="epmeta">' + meta.join("") + "</div>" +
     (ov ? '<div class="epov"><p>' + esc(ov) + "</p>" + (ov.length > 110 ? '<button type="button" class="epmore" data-epmore><span class="mo">Voir plus</span><span class="ml">Voir moins</span>' + EPI_CHEV + "</button>" : "") + "</div>" : "") +
