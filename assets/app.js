@@ -136,7 +136,7 @@ var db = EDITOR ? readJSON(STORE, []).map(normalize) : [];
 /* Réglages du site (téléchargement public ou privé). Les visiteurs les lisent dans catalog.json ; l'admin les garde sur son navigateur. */
 var SETKEY = "noir.settings";
 var SETTINGS = { downloads: "public" };
-if (ADMIN) { var _st = readJSON(SETKEY, null); if (_st && _st.downloads === "private") SETTINGS.downloads = "private"; if (_st && "player" in _st) { SETTINGS.player = _st.player; SETTINGS.playerAt = +_st.playerAt || 0; } if (_st && Array.isArray(_st.order)) { SETTINGS.order = _st.order; SETTINGS.orderAt = +_st.orderAt || 0; } if (_st && _st.ads === "off") { SETTINGS.ads = "off"; SETTINGS.adsAt = +_st.adsAt || 0; } else if (_st && +_st.adsAt) { SETTINGS.adsAt = +_st.adsAt; } if (_st && _st.trailers === "off") { SETTINGS.trailers = "off"; } if (_st && +_st.trailersAt) { SETTINGS.trailersAt = +_st.trailersAt; } if (_st && _st.bl === "off") { SETTINGS.bl = "off"; } if (_st && +_st.blAt) { SETTINGS.blAt = +_st.blAt; } }
+if (ADMIN) { var _st = readJSON(SETKEY, null); if (_st && _st.downloads === "private") SETTINGS.downloads = "private"; if (_st && "player" in _st) { SETTINGS.player = _st.player; SETTINGS.playerAt = +_st.playerAt || 0; } if (_st && Array.isArray(_st.order)) { SETTINGS.order = _st.order; SETTINGS.orderAt = +_st.orderAt || 0; } if (_st && _st.ads === "off") { SETTINGS.ads = "off"; SETTINGS.adsAt = +_st.adsAt || 0; } else if (_st && +_st.adsAt) { SETTINGS.adsAt = +_st.adsAt; } if (_st && _st.trailers === "off") { SETTINGS.trailers = "off"; } if (_st && +_st.trailersAt) { SETTINGS.trailersAt = +_st.trailersAt; } if (_st && _st.bl === "off") { SETTINGS.bl = "off"; } if (_st && +_st.blAt) { SETTINGS.blAt = +_st.blAt; } if (_st && vmValidTld(_st.vidmolyTld)) { SETTINGS.vidmolyTld = _st.vidmolyTld; SETTINGS.vidmolyTldAt = +_st.vidmolyTldAt || 0; } }
 /* Pub avant téléchargement : activée par défaut, le Head admin peut la couper (settings.ads dans catalog.json) */
 function adsOn() { return SETTINGS.ads !== "off"; }
 /* Bandes-annonces : activées par défaut, le Head admin peut les couper pour tout le monde (settings.trailers dans catalog.json) */
@@ -206,13 +206,54 @@ function byId(id) {
 }
 function safeUrl(u) { return /^https?:\/\//i.test(String(u || "").trim()) ? String(u).trim() : "about:blank"; }
 
-/* Vidmoly : tous les liens (vidmoly.to, .net, .me, /w/xxx, /xxx, embed-xxx.html…) sont ramenés à https://vidmoly.org/embed-ID.html, nommés VIDMOLY */
-function isVidmoly(url) { return /^https?:\/\/(?:[\w-]+\.)*vidmoly\.[a-z]+\//i.test(String(url || "").trim()); }
+/* Vidmoly : tous les liens (vidmoly.to, .net, .me, /w/xxx, /xxx, embed-xxx.html…) sont ramenés à https://vidmoly.<domaine>/embed-ID.html, nommés VIDMOLY.
+   Le domaine (.org, .live…) se règle dans /panel > Site > Domaine Vidmoly (settings.vidmolyTld dans catalog.json). Par défaut : .org */
+function vmValidTld(t) { return /^[a-z]{2,15}(\.[a-z]{2,15})?$/.test(String(t || "")); }
+function vmTld() { return (typeof SETTINGS !== "undefined" && SETTINGS && vmValidTld(SETTINGS.vidmolyTld)) ? SETTINGS.vidmolyTld : ""; }
+function isVidmoly(url) { return /^https?:\/\/(?:[\w-]+\.)*vidmoly\.[a-z]+(?:\.[a-z]+)?\//i.test(String(url || "").trim()); }
 function fixVidmoly(url) {
-  var m = String(url || "").trim().match(/^https?:\/\/(?:[\w-]+\.)*vidmoly\.[a-z]+\/([^?#]*)/i);
+  var m = String(url || "").trim().match(/^https?:\/\/(?:[\w-]+\.)*vidmoly\.([a-z]+(?:\.[a-z]+)?)\/([^?#]*)/i);
   if (!m) return url;
-  var id = (m[1].split("/").filter(Boolean).pop() || "").replace(/\.html?$/i, "").replace(/^embed-/i, "").replace(/-\d+x\d+$/, "");
-  return /^[a-z0-9]{6,}$/i.test(id) ? "https://vidmoly.org/embed-" + id + ".html" : url;
+  var id = (m[2].split("/").filter(Boolean).pop() || "").replace(/\.html?$/i, "").replace(/^embed-/i, "").replace(/-\d+x\d+$/, "");
+  if (!/^[a-z0-9]{6,}$/i.test(id)) return url;
+  var keep = /^embed-/i.test(m[2]) ? m[1].toLowerCase() : "";   /* réglage pas encore connu : on garde le domaine déjà en place */
+  return "https://vidmoly." + (vmTld() || keep || "org") + "/embed-" + id + ".html";
+}
+/* Bouton du panel : change le domaine de tous les liens Vidmoly du catalogue d'un coup */
+function vmBulkTld(tld) {
+  var n = 0, re = /^(https?:\/\/(?:www\.)?vidmoly\.)[a-z]+(?:\.[a-z]+)?(\/embed-)/i, now = Date.now();
+  var fix = function (arr) {
+    var c = 0;
+    (arr || []).forEach(function (x) {
+      if (!x || !x.url) return;
+      var u = String(x.url), nu = u.replace(re, function (all, a, b) { return a + tld + b; });
+      if (nu !== u) { x.url = nu; c++; }
+    });
+    return c;
+  };
+  db.forEach(function (f) {
+    var c = fix(f.sources);
+    (f.seasons || []).forEach(function (se) { (se.episodes || []).forEach(function (ep) { c += fix(ep.sources); }); });
+    if (c) { f.updatedAt = now; n += c; }
+  });
+  return n;
+}
+function vmCount() {
+  var m = {}, add = function (a) { (a || []).forEach(function (x) { var h = x && x.url && String(x.url).match(/^https?:\/\/(?:www\.)?vidmoly\.([a-z]+(?:\.[a-z]+)?)\/embed-/i); if (h) { h = h[1].toLowerCase(); m[h] = (m[h] || 0) + 1; } }); };
+  db.forEach(function (f) { add(f.sources); (f.seasons || []).forEach(function (se) { (se.episodes || []).forEach(function (ep) { add(ep.sources); }); }); });
+  return m;
+}
+function vidmolySection() {
+  if (!isHead()) return "";
+  var m = vmCount(), keys = Object.keys(m).sort(function (a, b) { return m[b] - m[a]; }), cur = vmTld() || (keys[0] || "org");
+  var tot = keys.reduce(function (t, k) { return t + m[k]; }, 0);
+  var chips = ["org", "live", "me", "to", "net"].map(function (t) { return '<button type="button" class="btn ghost small" data-vmtld="' + t + '">.' + t + '</button>'; }).join("");
+  return pnCard("refresh", "Domaine Vidmoly", 'Change d\'un coup le domaine de tous les liens Vidmoly du catalogue (https://vidmoly.<b>' + esc(cur) + '</b>/embed-xxxx.html). Les nouveaux uploads utilisent aussi ce domaine.',
+    pnKv([["Liens Vidmoly", tot], ["Répartition", keys.length ? keys.map(function (k) { return "." + esc(k) + " : " + m[k]; }).join(" · ") : "aucun"], ["Domaine actuel", "." + esc(cur)]]) +
+    '<label class="f"><span>Nouveau domaine (sans le point)</span><input type="text" id="vm-tld" value="' + esc(cur) + '" maxlength="20" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="live"></label>' +
+    '<div class="row">' + chips + '</div>' +
+    '<div class="row"><button class="btn" type="button" id="vm-apply">Remplacer partout</button></div>' +
+    '<p class="note" id="vm-status"></p>', 5);
 }
 function fixSrcList(arr) {
   (arr || []).forEach(function (x) {
@@ -3750,7 +3791,8 @@ function panBody(tab) {
         '<div class="row"><button class="btn ghost small" type="button" data-preview="1">' + pnIco("eye") + '<span>Voir comme un visiteur</span></button></div>', 0) +
       (head ? adsSection() : '') + (head ? trailersSection() : '') + (head ? blSection() : '') + (head ? avatarsSection() : '') +
       annSection() +
-      playerSection();
+      playerSection() +
+      vidmolySection();
   }
   if (tab === "act" && head) return journalSection() + linksSection();
   /* Accès */
@@ -4282,6 +4324,7 @@ function adoptPlayer(st) {
   if (!ADMIN || (+st.adsAt || 0) >= (+SETTINGS.adsAt || 0)) { SETTINGS.ads = st.ads === "off" ? "off" : "on"; SETTINGS.adsAt = +st.adsAt || 0; if (ADMIN) saveSettings(); }
   if (!ADMIN || (+st.trailersAt || 0) >= (+SETTINGS.trailersAt || 0)) { SETTINGS.trailers = st.trailers === "off" ? "off" : "on"; SETTINGS.trailersAt = +st.trailersAt || 0; if (ADMIN) saveSettings(); }
   if (!ADMIN || (+st.blAt || 0) >= (+SETTINGS.blAt || 0)) { SETTINGS.bl = st.bl === "off" ? "off" : "on"; SETTINGS.blAt = +st.blAt || 0; if (ADMIN) saveSettings(); }
+  if (vmValidTld(st.vidmolyTld) && (!ADMIN || (+st.vidmolyTldAt || 0) >= (+SETTINGS.vidmolyTldAt || 0))) { SETTINGS.vidmolyTld = st.vidmolyTld; SETTINGS.vidmolyTldAt = +st.vidmolyTldAt || 0; if (ADMIN) saveSettings(); }
   if (typeof applyPrefs === "function") applyPrefs();
 }
 /* Ordre des sources choisi par le Head admin : 1re, 2e, 3e, 4e… (les serveurs absents de la liste passent après) */
@@ -6565,6 +6608,7 @@ function ghPublish(obj, tried, opts) {
     if (rps && Array.isArray(rps.order) && (+rps.orderAt || 0) > (+SETTINGS.orderAt || 0) && obj.settings) { obj.settings.order = rps.order; obj.settings.orderAt = rps.orderAt; }
     if (rps && (+rps.adsAt || 0) > (+SETTINGS.adsAt || 0) && obj.settings) { obj.settings.ads = rps.ads === "off" ? "off" : "on"; obj.settings.adsAt = rps.adsAt; }
     if (rps && (+rps.trailersAt || 0) > (+SETTINGS.trailersAt || 0) && obj.settings) { obj.settings.trailers = rps.trailers === "off" ? "off" : "on"; obj.settings.trailersAt = rps.trailersAt; }
+    if (rps && vmValidTld(rps.vidmolyTld) && (+rps.vidmolyTldAt || 0) > (+SETTINGS.vidmolyTldAt || 0) && obj.settings) { obj.settings.vidmolyTld = rps.vidmolyTld; obj.settings.vidmolyTldAt = rps.vidmolyTldAt; }
     if (rps && (+rps.blAt || 0) > (+SETTINGS.blAt || 0) && obj.settings) { obj.settings.bl = rps.bl === "off" ? "off" : "on"; obj.settings.blAt = rps.blAt; }
     if (remote && !Array.isArray(remote) && remote.journal) { journalMerge(remote.journal); var jm = journalList(); if (jm.length) obj.journal = jm; }
     var rfa = Math.max(+(remote && remote.refreshAt) || 0, +readJSON(RFKEY, 0) || 0); if (rfa) obj.refreshAt = rfa;
@@ -6624,6 +6668,7 @@ function buildCatalogObj() {
   if (Array.isArray(SETTINGS.order)) { obj.settings.order = SETTINGS.order; obj.settings.orderAt = SETTINGS.orderAt || 0; }
   if (SETTINGS.adsAt) { obj.settings.ads = adsOn() ? "on" : "off"; obj.settings.adsAt = SETTINGS.adsAt; }
   if (SETTINGS.trailersAt) { obj.settings.trailers = trailersOn() ? "on" : "off"; obj.settings.trailersAt = SETTINGS.trailersAt; }
+  if (vmValidTld(SETTINGS.vidmolyTld)) { obj.settings.vidmolyTld = SETTINGS.vidmolyTld; obj.settings.vidmolyTldAt = SETTINGS.vidmolyTldAt || 0; }
   if (SETTINGS.blAt) { obj.settings.bl = blEnabled() ? "on" : "off"; obj.settings.blAt = SETTINGS.blAt; }
   var rf0 = +readJSON(RFKEY, 0) || 0; if (rf0) obj.refreshAt = rf0;
   if (TEAM) obj.team = TEAM;
@@ -6737,6 +6782,21 @@ document.addEventListener("click", function (e) {
     if (!isHead()) return;
     SETTINGS.order = []; SETTINGS.orderAt = Date.now(); saveSettings();
     toast(autoSyncOn() ? "Ordre réinitialisé pour tout le monde" : "Ordre réinitialisé. Clique sur « Publier » pour l'appliquer.");
+    markDirty(); if (curPath() === "/panel") viewPanel(); return;
+  }
+  var vmc = e.target.closest ? e.target.closest("[data-vmtld]") : null;
+  if (vmc) { var vi = $("#vm-tld"); if (vi) vi.value = vmc.dataset.vmtld; return; }
+  if (e.target.id === "vm-apply") {
+    if (!isHead()) return;
+    var tld = String(($("#vm-tld") || {}).value || "").trim().toLowerCase().replace(/^\.+/, "");
+    if (!vmValidTld(tld)) { toast("Domaine invalide (exemple : org, live, me)"); return; }
+    var nb = Object.keys(vmCount()).reduce(function (t, k) { return t + (k === tld ? 0 : vmCount()[k]); }, 0);
+    if (!nb && vmTld() === tld) { toast("Tout est déjà en ." + tld); return; }
+    if (!window.confirm("Remplacer le domaine de " + nb + " lien" + (nb > 1 ? "s" : "") + " Vidmoly par vidmoly." + tld + " ?\n\nLes nouveaux uploads utiliseront aussi ." + tld + ".")) return;
+    var done = vmBulkTld(tld);
+    SETTINGS.vidmolyTld = tld; SETTINGS.vidmolyTldAt = Date.now(); saveSettings();
+    if (done) { persist(); journalAdd("edit", "", "Domaine Vidmoly : ." + tld, done + " lien" + (done > 1 ? "s" : "")); }
+    toast(done + " lien" + (done > 1 ? "s" : "") + " passé" + (done > 1 ? "s" : "") + " en vidmoly." + tld + (autoSyncOn() ? ". Publication automatique en cours" : ". Clique sur « Publier » pour l'appliquer à tout le monde."));
     markDirty(); if (curPath() === "/panel") viewPanel(); return;
   }
   if (e.target.id === "def-player-save") {
