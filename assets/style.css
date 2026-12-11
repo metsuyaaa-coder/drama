@@ -2970,3 +2970,17 @@ dialog#founder::backdrop { background: rgba(0, 0, 0, .88); }
   .seasons.v-grid .epgrid { gap: 26px 14px; }
 }
 @media (prefers-reduced-motion: reduce) { .epc { animation: none; } .epimg img { transition: none; } }
+
+/* survol d'une miniature d'épisode : cadre blanc aux angles (viseur) */
+.epth::after { content: ""; position: absolute; inset: -8px; z-index: 3; pointer-events: none; opacity: 0; transition: opacity .2s;
+  --b: 3px; --a: 26%;
+  background:
+    linear-gradient(#fff, #fff) top left / var(--a) var(--b) no-repeat,
+    linear-gradient(#fff, #fff) top right / var(--a) var(--b) no-repeat,
+    linear-gradient(#fff, #fff) bottom left / var(--a) var(--b) no-repeat,
+    linear-gradient(#fff, #fff) bottom right / var(--a) var(--b) no-repeat,
+    linear-gradient(#fff, #fff) top left / var(--b) 100% no-repeat,
+    linear-gradient(#fff, #fff) top right / var(--b) 100% no-repeat; }
+@media (hover: hover) { .epth:hover::after { opacity: 1; } }
+.seasons.dlmode .epth::after { display: none; }
+.epplay { display: none !important; }
