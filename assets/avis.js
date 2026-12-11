@@ -11,7 +11,8 @@
   function ic(n) { return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + P[n] + '</svg>'; }
   var css = document.createElement("style");
   css.textContent = [
-    ".seasons details.season summary{display:none!important}.epc.soon{filter:grayscale(1);opacity:.4}",
+    ".seasons details.season{border:0}.seasons details.season>summary,.seasons.multi details.season>summary,.seasons details.season>summary:hover{display:flex;justify-content:flex-start;gap:8px;background:none;border:0;padding:0 0 12px;font:400 14px var(--body);color:var(--dim);text-transform:none;letter-spacing:0;pointer-events:none}.seasons details.season>summary i{border:0;padding:0;font:inherit}.seasons details.season>summary .sm::after{content:none}",
+    ".seasons .epbar *,.seasons .epimg,.seasons .bdg{border-radius:0!important}.seasons .epc.next .epimg{border:2px solid #22c55e;box-shadow:0 0 0 1px rgba(34,197,94,.35),0 8px 26px rgba(34,197,94,.2)}.seasons .epc.next .bdg.st{background:#16a34a;color:#fff}.seasons .epc.soon{filter:grayscale(1) opacity(.4)}.seasons .epc.soon .bdg.st{display:none}",
     ".seasons .epbar{flex-wrap:nowrap!important;gap:8px}.seasons .epbar .seasonpick{min-width:0}.seasons .epbar .seasontog{white-space:nowrap}.seasons .epbar>:last-child{flex:none}",
     "@media (max-width:420px){.seasons .seasonpick .seasontog{padding:10px;gap:7px}.seasons .seasonpick .seasontog .cnt{padding:3px 6px;font-size:11px}}@media (max-width:350px){.seasons .seasonpick .seasontog .cnt{display:none}}",
     ".av{margin-top:40px;margin-bottom:40px;scroll-margin-top:90px}.av svg,.av-b svg{width:18px;height:18px;flex:none}.av h2{font:900 30px var(--display);text-transform:uppercase;display:flex;gap:10px;align-items:center;margin:0 0 18px}",
@@ -25,9 +26,9 @@
     ".av-f,.av-r{display:flex;gap:12px;align-items:flex-start}.av-bd{flex:1;min-width:0}.av-hd{display:flex;flex-wrap:wrap;gap:8px;align-items:baseline}.av-act{display:flex;flex-wrap:wrap;gap:16px}.av-act .av-b{background:none;border:0;padding:2px 0;font-size:12px;color:var(--dim)}.av-act .av-b:hover{color:var(--fg)}.av-act svg{width:15px;height:15px}",
     ".av-r{margin-top:14px;padding-top:14px;border-top:1px solid var(--line)}.av-r p{margin-bottom:6px}.av-c .av-comp{margin:14px 0 0}.av-c .av-cm{background:var(--bg)}",
     ".av-b.av-pop{animation:avpop .5s}.av-b.av-pop svg{animation:avspin .6s}.av-new{animation:avin .6s both}.av-more{animation:avin .45s both}",
-    "#av-v{gap:10px}#av-v .av-b,.av-send,.av .av-row>.av-b{justify-content:center;border-radius:0;border:1px solid var(--acc);background:transparent;color:var(--fg);padding:11px 22px;font-weight:700;font-size:14px;letter-spacing:.06em;text-transform:uppercase}",
-    "#av-v .av-b.on,.av-send{background:var(--acc);color:var(--on-acc)}@media (hover:hover){#av-v .av-b:hover,.av .av-row>.av-b:hover{background:var(--acc);color:var(--on-acc)}#av-v .av-b.on:hover,.av-send:hover{background:transparent;color:var(--fg)}}",
-    "@media (max-width:620px){#av-v .av-b{flex:1 1 70px;padding:11px 12px}#av-v .av-b[data-av=goto]{flex:3 1 190px}}.av .av-foot .av-send{padding:9px 16px;font-size:12px}",
+    "#av-v{gap:10px}#av-v .av-b,.av .av-row>.av-b:not(.av-send){justify-content:center;border-radius:0;border:1px solid var(--acc);background:transparent;color:var(--fg);padding:11px 22px;font-weight:700;font-size:14px;letter-spacing:.06em;text-transform:uppercase}",
+    "#av-v .av-b.on{background:var(--acc);color:var(--on-acc)}@media (hover:hover){#av-v .av-b:hover,.av .av-row>.av-b:not(.av-send):hover{background:var(--acc);color:var(--on-acc)}#av-v .av-b.on:hover{background:transparent;color:var(--fg)}}",
+    "@media (max-width:620px){#av-v .av-b{flex:1 1 70px;padding:11px 12px}#av-v .av-b[data-av=goto]{flex:3 1 190px}}.av-send{background:var(--acc);color:var(--on-acc);border-color:transparent}",
     "@keyframes avpop{40%{transform:scale(1.25)}70%{transform:scale(.94)}}@keyframes avspin{40%{transform:rotate(-18deg) translateY(-3px)}}@keyframes avin{from{opacity:0;transform:translateY(18px) scale(.97)}}",
     "@media (prefers-reduced-motion:reduce){.av *,.av-b{animation:none!important}}html.noanim .av *,html.noanim .av-b{animation:none!important}"
   ].join("");
@@ -202,8 +203,12 @@
   /* Épisodes : plus de badge « Diffusé » ; pas encore sorti (et sans lien) = grisé et inaccessible */
   var ec = epCardHtml;
   epCardHtml = function (s, i, ep) {
-    var h = ec.apply(this, arguments).replace('<span class="bdg air">Diffusé</span>', "");
-    if (ep.air_date > new Date().toISOString().slice(0, 10) && !(ep.sources || []).length) h = h.replace('<article class="epc', '<article inert class="epc soon');
+    var h = ec.apply(this, arguments).replace('<span class="bdg air">Diffusé</span>', "").replace("À suivre", "En cours");
+    /* sans lien, et sans date ou date future = Bientôt */
+    if (!(ep.sources || []).length && (!ep.air_date || ep.air_date > new Date().toISOString().slice(0, 10))) {
+      h = h.replace('<article class="epc', '<article inert class="epc soon');
+      if (!ep.air_date) h = h.replace('En cours</span>', 'En cours</span><span class="bdg air">Bientôt</span>');
+    }
     return h;
   };
   var vs = viewSerie; viewSerie = function (id) { var r = vs.apply(this, arguments); mount(id); return r; };
