@@ -4,19 +4,30 @@
     up: '<path d="M7 11v9H4v-9zM7 11l4-8c2 0 3 1.500 2.500 3.500L13 9h6a2 2 0 012 2.300l-1.200 7A2 2 0 0117.800 20H7"/>',
     down: '<path d="M7 13V4H4v9zM7 13l4 8c2 0 3-1.500 2.500-3.500L13 15h6a2 2 0 002-2.300l-1.200-7A2 2 0 0017.800 4H7"/>',
     chat: '<path d="M4 5h16v11H9l-5 4z"/>', reply: '<path d="M9 7l-5 5 5 5M4 12h10a6 6 0 016 6"/>', pen: '<path d="M4 20l4-1L19 8l-3-3L5 16z"/>',
+    send: '<path d="M4 12l16-8-6 16-3-7z"/>',
     flag: '<path d="M5 21V4h13l-3 4 3 4H5"/>',
     trash: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>', user: '<circle cx="12" cy="8" r="4"/><path d="M4 21c1-5 15-5 16 0"/>'
   };
   function ic(n) { return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + P[n] + '</svg>'; }
   var css = document.createElement("style");
-  css.textContent = ".seasons .epbar{flex-wrap:nowrap!important;gap:8px}.seasons .epbar .seasonpick{min-width:0}.seasons .epbar .seasontog{white-space:nowrap}.seasons .epbar>:last-child{flex:none}@media (max-width:420px){.seasons .seasonpick .seasontog{padding:10px;gap:7px}.seasons .seasonpick .seasontog .cnt{padding:3px 6px;font-size:11px}}@media (max-width:350px){.seasons .seasonpick .seasontog .cnt{display:none}}" +
-    ".av{scroll-margin-top:90px}.av-b{transition:transform .15s,background .2s}.av-b:active{transform:scale(.9)}.av-b:disabled{opacity:.5}.av-b.pop{animation:avpop .5s}.av-b.pop svg{animation:avspin .6s}.av-c.new,.av-r.new{animation:avin .6s both,avglow 1.6s}.av-c.more{animation:avin .45s both}" +
-    "@keyframes avpop{40%{transform:scale(1.25)}70%{transform:scale(.94)}}@keyframes avspin{40%{transform:rotate(-18deg) translateY(-3px)}}@keyframes avin{from{opacity:0;transform:translateY(18px) scale(.97)}}@keyframes avglow{30%{box-shadow:0 0 0 2px var(--acc)}}@media (prefers-reduced-motion:reduce){.av *,.av-b{animation:none!important}}html.noanim .av *,html.noanim .av-b{animation:none!important}" +
-    ".av-b svg{width:18px;height:18px;flex:none}.av-pf{width:40px;height:40px;flex:none;border-radius:8px;overflow:hidden;background:var(--s1)}.av-pf img,.av-pf svg{display:block;width:100%!important;height:100%!important;object-fit:cover;border-radius:0!important}.av-r{margin:10px 0 0 20px;padding-left:14px;border-left:2px solid var(--line)}" +
-    ".seasons details.season summary{display:none!important}.epc.soon{filter:grayscale(1);opacity:.4}.av{margin-top:40px;margin-bottom:40px}.av h2{font:900 30px var(--display);text-transform:uppercase;display:flex;gap:10px;align-items:center;margin:0 0 16px}.av svg{width:18px;height:18px;flex:none}" +
-    ".av-row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.av-b{display:inline-flex;gap:8px;align-items:center;background:var(--s1);color:var(--fg);border:1px solid var(--line);border-radius:999px;padding:9px 16px;font:700 14px var(--body);cursor:pointer}.av-b.on{background:var(--acc);color:var(--on-acc)}.av-s{background:none;padding:5px 10px;font-size:12px;color:var(--dim)}" +
-    ".av-in{width:100%;background:var(--panel);color:var(--fg);border:1px solid var(--line);border-radius:14px;padding:12px 14px;font:500 15px var(--body)}.av-box{display:grid;gap:10px;margin:16px 0;max-width:720px}" +
-    ".av-c{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:14px 16px;max-width:720px;margin-top:10px;overflow-wrap:anywhere}.av-c p{margin:8px 0}.av-c small{color:var(--dim)}";
+  css.textContent = [
+    ".seasons details.season summary{display:none!important}.epc.soon{filter:grayscale(1);opacity:.4}",
+    ".seasons .epbar{flex-wrap:nowrap!important;gap:8px}.seasons .epbar .seasonpick{min-width:0}.seasons .epbar .seasontog{white-space:nowrap}.seasons .epbar>:last-child{flex:none}",
+    "@media (max-width:420px){.seasons .seasonpick .seasontog{padding:10px;gap:7px}.seasons .seasonpick .seasontog .cnt{padding:3px 6px;font-size:11px}}@media (max-width:350px){.seasons .seasonpick .seasontog .cnt{display:none}}",
+    ".av{margin-top:40px;margin-bottom:40px;scroll-margin-top:90px}.av svg,.av-b svg{width:18px;height:18px;flex:none}.av h2{font:900 30px var(--display);text-transform:uppercase;display:flex;gap:10px;align-items:center;margin:0 0 18px}",
+    ".av-row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.av-b{display:inline-flex;gap:8px;align-items:center;background:var(--s1);color:var(--fg);border:1px solid var(--line);border-radius:999px;padding:9px 16px;font:700 14px var(--body);cursor:pointer;transition:transform .15s,background .2s,color .2s}.av-b.on{background:var(--acc);color:var(--on-acc)}.av-b:active{transform:scale(.92)}.av-b:disabled{opacity:.5}.av-s{background:none;padding:6px 12px;font-size:12px;color:var(--dim)}",
+    ".av-in{width:100%;background:var(--panel);color:var(--fg);border:1px solid var(--line);border-radius:12px;padding:12px 14px;font:500 15px var(--body)}.av-box{display:grid;gap:10px;margin:16px 0;max-width:720px}",
+    ".av-pf{width:42px;height:42px;flex:none;border-radius:10px;overflow:hidden;background:var(--s1)}.av-r .av-pf{width:32px;height:32px;border-radius:8px}.av .av-pf img,.av .av-pf svg{display:block;width:100%;height:100%;object-fit:cover;border-radius:0}",
+    ".av-comp{display:flex;gap:12px;max-width:720px;margin-bottom:18px}.av-cm{flex:1;min-width:0;background:var(--panel);border:1px solid var(--line);border-radius:18px;transition:border-color .2s}.av-cm:focus-within{border-color:var(--fg)}",
+    ".av-cm textarea{display:block;width:100%;min-height:52px;max-height:220px;resize:none;background:none;border:0;outline:0;box-shadow:none;color:var(--fg);font:500 15px var(--body);padding:15px 16px 4px}",
+    ".av-foot{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:6px 8px 8px 16px}.av-n{color:var(--dim);font:500 11px var(--mono)}.av-send{background:var(--acc);color:var(--on-acc);border-color:transparent}",
+    ".av-c{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:16px;max-width:720px;margin-top:10px;overflow-wrap:anywhere}.av-c p{margin:6px 0 10px;line-height:1.5}.av-c small{color:var(--dim);font-size:12px}",
+    ".av-f,.av-r{display:flex;gap:12px;align-items:flex-start}.av-bd{flex:1;min-width:0}.av-hd{display:flex;flex-wrap:wrap;gap:8px;align-items:baseline}.av-act{display:flex;flex-wrap:wrap;gap:16px}.av-act .av-b{background:none;border:0;padding:2px 0;font-size:12px;color:var(--dim)}.av-act .av-b:hover{color:var(--fg)}.av-act svg{width:15px;height:15px}",
+    ".av-r{margin-top:14px;padding-top:14px;border-top:1px solid var(--line)}.av-r p{margin-bottom:6px}.av-c .av-comp{margin:14px 0 0}.av-c .av-cm{background:var(--bg)}",
+    ".av-b.av-pop{animation:avpop .5s}.av-b.av-pop svg{animation:avspin .6s}.av-new{animation:avin .6s both}.av-more{animation:avin .45s both}",
+    "@keyframes avpop{40%{transform:scale(1.25)}70%{transform:scale(.94)}}@keyframes avspin{40%{transform:rotate(-18deg) translateY(-3px)}}@keyframes avin{from{opacity:0;transform:translateY(18px) scale(.97)}}",
+    "@media (prefers-reduced-motion:reduce){.av *,.av-b{animation:none!important}}html.noanim .av *,html.noanim .av-b{animation:none!important}"
+  ].join("");
   document.head.appendChild(css);
 
   var mod = "";
@@ -41,10 +52,21 @@
 
   /* ---- Fiche ---- */
   var sid = "", data = null, editing = false, replyTo = "", limit = 7, from = 99999;
-  function pic(x) { return '<span class="av-pf">' + (PF.html ? PF.html(x.avatar, x.photo, 40) : ic("user")) + '</span>'; }
-  function head(x) { return '<div class="av-row">' + pic(x) + '<div><b>' + esc(x.pseudo) + '</b><br><small>' + new Date(x.at).toLocaleDateString("fr-FR") + '</small></div></div><p>' + esc(x.body) + '</p>'; }
-  function btn(a, icon, label, id, rid) { return '<button type="button" class="av-b av-s" data-av="' + a + '" data-id="' + (id || "") + '" data-rid="' + (rid || "") + '">' + ic(icon) + label + '</button>'; }
-  function field(cls, max, hint, value, a, label, id) { return '<textarea class="av-in ' + cls + '" rows="3" maxlength="' + max + '" placeholder="' + hint + '">' + esc(value) + '</textarea><div class="av-row"><button type="button" class="btn" data-av="' + a + '" data-id="' + (id || "") + '">' + label + '</button></div>'; }
+  function pic(x) { return '<span class="av-pf">' + (PF.html ? PF.html(x.avatar, x.photo, 42) : ic("user")) + '</span>'; }
+  function ago(d) {
+    var m = Math.floor((Date.now() - new Date(d)) / 60000);
+    return m < 1 ? "à l'instant" : m < 60 ? "il y a " + m + " min" : m < 1440 ? "il y a " + Math.floor(m / 60) + " h" : m < 10080 ? "il y a " + Math.floor(m / 1440) + " j" : new Date(d).toLocaleDateString("fr-FR");
+  }
+  function body(x, actions, extra) { return pic(x) + '<div class="av-bd"><div class="av-hd"><b>' + esc(x.pseudo) + '</b><small>' + ago(x.at) + '</small></div><p>' + esc(x.body) + '</p><div class="av-act">' + actions + '</div>' + (extra || "") + '</div>'; }
+  function btn(a, icon, label, id, rid) { return '<button type="button" class="av-b" data-av="' + a + '" data-id="' + (id || "") + '" data-rid="' + (rid || "") + '">' + ic(icon) + label + '</button>'; }
+  function comp(me, cls, max, hint, value, a, label, id) {
+    return '<div class="av-comp">' + pic(me) + '<div class="av-cm"><textarea class="' + cls + '" rows="1" maxlength="' + max + '" placeholder="' + hint + '">' + esc(value) + '</textarea><div class="av-foot"><span class="av-n">' + value.length + '/' + max + '</span><button type="button" class="av-b av-send" data-av="' + a + '" data-id="' + (id || "") + '">' + ic("send") + label + '</button></div></div></div>';
+  }
+  function size(t) { t.style.height = "auto"; t.style.height = t.scrollHeight + "px"; }
+  document.addEventListener("input", function (e) {
+    var box = e.target.closest && e.target.closest(".av-cm"); if (!box) return;
+    box.querySelector(".av-n").textContent = e.target.value.length + "/" + e.target.maxLength; size(e.target);
+  });
   function draw() {
     var el = document.getElementById("av"); if (!el || !data) return;
     var p = prof(), own = data.list.filter(function (c) { return c.mine; })[0];
@@ -52,17 +74,18 @@
     var draft = keep(".av-main", own ? own.body : ""), rdraft = keep(".av-rep", "");
     var vb = function (v, n, icon, label) { return '<button type="button" class="av-b' + (data.vote === v ? ' on' : '') + '" data-av="vote" data-v="' + v + '" aria-label="' + label + '" aria-pressed="' + (data.vote === v) + '">' + ic(icon) + n + '</button>'; };
     var top = document.getElementById("av-v");
-    if (top) top.innerHTML = '<button type="button" class="av-b" data-av="goto">' + ic("chat") + 'Commentaires ' + data.list.length + '</button>' + vb(1, data.up, "up", "J'aime") + vb(-1, data.down, "down", "Je n'aime pas");
-    var form = !p ? '<small class="note">Crée un profil pour commenter et voter.</small><div class="av-row"><button type="button" class="btn" data-av="profil">Créer un profil</button></div>'
-      : (!own || editing) ? field("av-main", 600, "Ton commentaire, sans liens ni pub", draft, "post", own ? "Enregistrer" : "Publier") : "";
-    el.innerHTML = '<h2>' + ic("chat") + 'Commentaires (' + data.list.length + ')</h2>' + (form ? '<div class="av-box">' + form + '</div>' : '') +
+    if (top) top.innerHTML = vb(1, data.up, "up", "J'aime") + vb(-1, data.down, "down", "Je n'aime pas") + '<button type="button" class="av-b" data-av="goto">' + ic("chat") + 'Commentaires (' + data.list.length + ')</button>';
+    var form = !p ? '<div class="av-box"><small class="note">Crée un profil pour commenter et voter.</small><div class="av-row"><button type="button" class="av-b av-send" data-av="profil">' + ic("user") + 'Créer un profil</button></div></div>'
+      : (!own || editing) ? comp(p, "av-main", 600, "Écris un commentaire…", draft, "post", own ? "Enregistrer" : "Publier") : "";
+    el.innerHTML = '<h2>' + ic("chat") + 'Commentaires (' + data.list.length + ')</h2>' + form +
       (data.list.slice(0, limit).map(function (c, n) {
-        return '<article class="av-c' + (n >= from ? ' more' : '') + '" data-c="' + c.id + '">' + head(c) + '<div class="av-row">' + btn("answer", "reply", "Répondre", c.id) + (c.mine ? btn("edit", "pen", "Modifier") + btn("del", "trash", "Supprimer", c.id) : btn("report", "flag", "Signaler", c.id)) + '</div>' +
-          c.replies.map(function (r) { return '<div class="av-r">' + head(r) + (r.mine ? btn("delReply", "trash", "Supprimer", c.id, r.rid) : btn("report", "flag", "Signaler", c.id, r.rid)) + '</div>'; }).join("") +
-          (replyTo === c.id ? '<div class="av-r av-box">' + field("av-rep", 300, "Ta réponse", rdraft, "reply", "Envoyer", c.id) + '</div>' : '') + '</article>';
+        var replies = c.replies.map(function (r) { return '<div class="av-r">' + body(r, r.mine ? btn("delReply", "trash", "Supprimer", c.id, r.rid) : btn("report", "flag", "Signaler", c.id, r.rid)) + '</div>'; }).join("");
+        var write = replyTo === c.id && p ? comp(p, "av-rep", 300, "Répondre à " + esc(c.pseudo) + "…", rdraft, "reply", "Envoyer", c.id) : "";
+        return '<article class="av-c av-f' + (n >= from ? ' av-more' : '') + '" data-c="' + c.id + '">' + body(c, btn("answer", "reply", "Répondre", c.id) + (c.mine ? btn("edit", "pen", "Modifier") + btn("del", "trash", "Supprimer", c.id) : btn("report", "flag", "Signaler", c.id)), replies + write) + '</article>';
       }).join("") || '<small class="note">Aucun commentaire. Lance la discussion !</small>') +
       (data.list.length > limit ? '<div class="av-row" style="margin-top:14px"><button type="button" class="av-b" data-av="plus">Afficher plus (' + (data.list.length - limit) + ')</button></div>' : '');
     from = 99999;
+    el.querySelectorAll(".av-cm textarea").forEach(size);
   }
   async function mount(id) {
     var app = document.getElementById("app"); if (!app.querySelector(".detail")) return;
@@ -130,7 +153,7 @@
       if (a === "post" || a === "del" || a === "reply") { document.querySelectorAll(a === "reply" ? ".av-rep" : ".av-main").forEach(function (n) { n.remove(); }); if (a === "reply") replyTo = ""; else editing = false; }
       draw();
       var fx = a === "vote" ? data.vote === v && document.querySelector('#av-v [data-v="' + v + '"]') : a === "post" ? data.list.filter(function (c) { return c.mine; }).length && document.querySelector('#av [data-c="' + data.list.filter(function (c) { return c.mine; })[0].id + '"]') : a === "reply" ? Array.from(document.querySelectorAll('#av [data-c="' + id + '"] .av-r')).pop() : null;
-      if (fx) fx.classList.add(a === "vote" ? "pop" : "new");
+      if (fx) fx.classList.add(a === "vote" ? "av-pop" : "av-new");
       if (a === "report") toast("Merci, c'est signalé");
     } catch (x) { toast(x.message); }
     t.disabled = false;
