@@ -6,4 +6,4 @@ Disallow: /ajouter
 Disallow: /modifier
 Disallow: /api/
 
-Sitemap: https://dramabym.vercel.app/sitemap.xml
+Sitemap: https://dramabym.online/sitemap.xml
