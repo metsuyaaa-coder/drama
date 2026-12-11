@@ -78,6 +78,11 @@ module.exports = async function (req, res) {
       if (await db("SISMEMBER", "ban", me)) return out(403, { error: "Profil bloqué" });
       if (limited("w" + ip, 20, 60000)) return out(429, { error: "Doucement, réessaie dans une minute" });
     }
+    if (op === "notifs") {
+      var alive = [];
+      for (var raw of await db("LRANGE", "n:" + me, 0, 19)) { var nt = JSON.parse(raw); if (await db("HEXISTS", "r:" + nt.cid, nt.rid)) alive.push(nt); }
+      return out(200, { list: alive });
+    }
     var ref = unpack(b.id), parent = (op === "reply" || op === "report" || op === "delReply") ? await json("HGET", "c:" + ref[0], ref[1]) : null;
     var rk = parent ? "r:" + pack(ref[0], ref[1]) : "";
     if (op === "post" || op === "reply") {
@@ -93,6 +98,10 @@ module.exports = async function (req, res) {
       if (have.length >= 50 || have.filter(function (q) { return q.user === me; }).length >= 5) return out(429, { error: "Limite de réponses atteinte" });
       var rid = Date.now().toString(36) + crypto.randomBytes(4).toString("hex");
       await db("HSET", rk, rid, JSON.stringify({ rid: rid, user: me, pseudo: pseudo, body: rt, at: new Date().toISOString(), reports: [] }));
+      if (parent.user !== me) {   /* cloche de l'auteur du commentaire */
+        await db("LPUSH", "n:" + parent.user, JSON.stringify({ rid: rid, cid: pack(ref[0], ref[1]), sid: parent.show, name: parent.name, from: pseudo, text: rt.slice(0, 120), at: Date.now() }));
+        await db("LTRIM", "n:" + parent.user, 0, 29);
+      }
     }
     if (parent && (op === "delReply" || (op === "report" && b.rid))) {
       var q = await json("HGET", rk, String(b.rid));
