@@ -9,7 +9,10 @@
   };
   function ic(n) { return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + P[n] + '</svg>'; }
   var css = document.createElement("style");
-  css.textContent = ".av-b svg{width:18px;height:18px;flex:none}.av-pf{width:40px;height:40px;flex:none;border-radius:8px;overflow:hidden;background:var(--s1)}.av-pf img,.av-pf svg{display:block;width:100%!important;height:100%!important;object-fit:cover;border-radius:0!important}.av-r{margin:10px 0 0 20px;padding-left:14px;border-left:2px solid var(--line)}" +
+  css.textContent = ".seasons .epbar{flex-wrap:nowrap!important;gap:8px}.seasons .epbar .seasonpick{min-width:0}.seasons .epbar .seasontog{white-space:nowrap}.seasons .epbar>:last-child{flex:none}@media (max-width:420px){.seasons .seasonpick .seasontog{padding:10px;gap:7px}.seasons .seasonpick .seasontog .cnt{padding:3px 6px;font-size:11px}}@media (max-width:350px){.seasons .seasonpick .seasontog .cnt{display:none}}" +
+    ".av{scroll-margin-top:90px}.av-b{transition:transform .15s,background .2s}.av-b:active{transform:scale(.9)}.av-b:disabled{opacity:.5}.av-b.pop{animation:avpop .5s}.av-b.pop svg{animation:avspin .6s}.av-c.new,.av-r.new{animation:avin .6s both,avglow 1.6s}.av-c.more{animation:avin .45s both}" +
+    "@keyframes avpop{40%{transform:scale(1.25)}70%{transform:scale(.94)}}@keyframes avspin{40%{transform:rotate(-18deg) translateY(-3px)}}@keyframes avin{from{opacity:0;transform:translateY(18px) scale(.97)}}@keyframes avglow{30%{box-shadow:0 0 0 2px var(--acc)}}@media (prefers-reduced-motion:reduce){.av *,.av-b{animation:none!important}}html.noanim .av *,html.noanim .av-b{animation:none!important}" +
+    ".av-b svg{width:18px;height:18px;flex:none}.av-pf{width:40px;height:40px;flex:none;border-radius:8px;overflow:hidden;background:var(--s1)}.av-pf img,.av-pf svg{display:block;width:100%!important;height:100%!important;object-fit:cover;border-radius:0!important}.av-r{margin:10px 0 0 20px;padding-left:14px;border-left:2px solid var(--line)}" +
     ".seasons details.season summary{display:none!important}.epc.soon{filter:grayscale(1);opacity:.4}.av{margin-top:40px;margin-bottom:40px}.av h2{font:900 30px var(--display);text-transform:uppercase;display:flex;gap:10px;align-items:center;margin:0 0 16px}.av svg{width:18px;height:18px;flex:none}" +
     ".av-row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.av-b{display:inline-flex;gap:8px;align-items:center;background:var(--s1);color:var(--fg);border:1px solid var(--line);border-radius:999px;padding:9px 16px;font:700 14px var(--body);cursor:pointer}.av-b.on{background:var(--acc);color:var(--on-acc)}.av-s{background:none;padding:5px 10px;font-size:12px;color:var(--dim)}" +
     ".av-in{width:100%;background:var(--panel);color:var(--fg);border:1px solid var(--line);border-radius:14px;padding:12px 14px;font:500 15px var(--body)}.av-box{display:grid;gap:10px;margin:16px 0;max-width:720px}" +
@@ -37,7 +40,7 @@
   }
 
   /* ---- Fiche ---- */
-  var sid = "", data = null, editing = false, replyTo = "";
+  var sid = "", data = null, editing = false, replyTo = "", limit = 7, from = 99999;
   function pic(x) { return '<span class="av-pf">' + (PF.html ? PF.html(x.avatar, x.photo, 40) : ic("user")) + '</span>'; }
   function head(x) { return '<div class="av-row">' + pic(x) + '<div><b>' + esc(x.pseudo) + '</b><br><small>' + new Date(x.at).toLocaleDateString("fr-FR") + '</small></div></div><p>' + esc(x.body) + '</p>'; }
   function btn(a, icon, label, id, rid) { return '<button type="button" class="av-b av-s" data-av="' + a + '" data-id="' + (id || "") + '" data-rid="' + (rid || "") + '">' + ic(icon) + label + '</button>'; }
@@ -49,23 +52,28 @@
     var draft = keep(".av-main", own ? own.body : ""), rdraft = keep(".av-rep", "");
     var vb = function (v, n, icon, label) { return '<button type="button" class="av-b' + (data.vote === v ? ' on' : '') + '" data-av="vote" data-v="' + v + '" aria-label="' + label + '" aria-pressed="' + (data.vote === v) + '">' + ic(icon) + n + '</button>'; };
     var top = document.getElementById("av-v");
-    if (top) top.innerHTML = vb(1, data.up, "up", "J'aime") + vb(-1, data.down, "down", "Je n'aime pas");
+    if (top) top.innerHTML = '<button type="button" class="av-b" data-av="goto">' + ic("chat") + 'Commentaires ' + data.list.length + '</button>' + vb(1, data.up, "up", "J'aime") + vb(-1, data.down, "down", "Je n'aime pas");
     var form = !p ? '<small class="note">Crée un profil pour commenter et voter.</small><div class="av-row"><button type="button" class="btn" data-av="profil">Créer un profil</button></div>'
-      : (!own || editing) ? field("av-main", 600, "Ton avis, sans liens ni pub", draft, "post", own ? "Enregistrer" : "Publier") : "";
-    el.innerHTML = '<h2>' + ic("chat") + 'Avis (' + data.list.length + ')</h2>' + (form ? '<div class="av-box">' + form + '</div>' : '') +
-      (data.list.map(function (c) {
-        return '<article class="av-c">' + head(c) + '<div class="av-row">' + btn("answer", "reply", "Répondre", c.id) + (c.mine ? btn("edit", "pen", "Modifier") + btn("del", "trash", "Supprimer", c.id) : btn("report", "flag", "Signaler", c.id)) + '</div>' +
+      : (!own || editing) ? field("av-main", 600, "Ton commentaire, sans liens ni pub", draft, "post", own ? "Enregistrer" : "Publier") : "";
+    el.innerHTML = '<h2>' + ic("chat") + 'Commentaires (' + data.list.length + ')</h2>' + (form ? '<div class="av-box">' + form + '</div>' : '') +
+      (data.list.slice(0, limit).map(function (c, n) {
+        return '<article class="av-c' + (n >= from ? ' more' : '') + '" data-c="' + c.id + '">' + head(c) + '<div class="av-row">' + btn("answer", "reply", "Répondre", c.id) + (c.mine ? btn("edit", "pen", "Modifier") + btn("del", "trash", "Supprimer", c.id) : btn("report", "flag", "Signaler", c.id)) + '</div>' +
           c.replies.map(function (r) { return '<div class="av-r">' + head(r) + (r.mine ? btn("delReply", "trash", "Supprimer", c.id, r.rid) : btn("report", "flag", "Signaler", c.id, r.rid)) + '</div>'; }).join("") +
           (replyTo === c.id ? '<div class="av-r av-box">' + field("av-rep", 300, "Ta réponse", rdraft, "reply", "Envoyer", c.id) + '</div>' : '') + '</article>';
-      }).join("") || '<small class="note">Aucun commentaire. Lance la discussion !</small>');
+      }).join("") || '<small class="note">Aucun commentaire. Lance la discussion !</small>') +
+      (data.list.length > limit ? '<div class="av-row" style="margin-top:14px"><button type="button" class="av-b" data-av="plus">Afficher plus (' + (data.list.length - limit) + ')</button></div>' : '');
+    from = 99999;
   }
   async function mount(id) {
     var app = document.getElementById("app"); if (!app.querySelector(".detail")) return;
     var el = document.getElementById("av");
-    if (!el) { el = document.createElement("section"); el.id = "av"; el.className = "wrap av"; app.appendChild(el); }
+    if (!el) { el = document.createElement("section"); el.id = "av"; el.className = "wrap av";
+      var node = Array.from(app.querySelectorAll("h2,h3")).filter(function (n) { return /titres similaires/i.test(n.textContent); })[0];
+      while (node && node.parentNode !== app) node = node.parentNode;
+      app.insertBefore(el, node || null); }
     var row = app.querySelector(".detail .row");
     if (row && !document.getElementById("av-v")) row.insertAdjacentHTML("afterend", '<div id="av-v" class="av-row" style="margin-top:12px"></div>');
-    sid = String(id); data = null; editing = false; replyTo = "";
+    sid = String(id); data = null; editing = false; replyTo = ""; limit = 7;
     try { var d = await api({ op: "list", show: sid }); if (sid === String(id)) { data = d; draw(); } } catch (e) { el.innerHTML = ""; }
   }
 
@@ -111,6 +119,8 @@
       return modLoad(a, id, t.dataset.rid);
     }
     if (a === "profil" || (!prof() && /^(vote|answer|report)$/.test(a))) return openProfile();
+    if (a === "goto") return document.getElementById("av").scrollIntoView({ behavior: "smooth" });
+    if (a === "plus") { from = limit; limit += 7; return draw(); }
     if (a === "edit") { editing = true; return draw(); }
     if (a === "answer") { var o = document.querySelector(".av-rep"); if (o) o.value = ""; replyTo = replyTo === id ? "" : id; return draw(); }
     t.disabled = true;
@@ -118,7 +128,10 @@
       var h = document.querySelector(".detail h1"), v = +t.dataset.v;
       data = await api({ op: a, show: sid, id: id, name: h ? h.textContent.trim() : "", rid: t.dataset.rid, body: val(a === "reply" ? ".av-rep" : ".av-main"), v: data.vote === v ? 0 : v });
       if (a === "post" || a === "del" || a === "reply") { document.querySelectorAll(a === "reply" ? ".av-rep" : ".av-main").forEach(function (n) { n.remove(); }); if (a === "reply") replyTo = ""; else editing = false; }
-      draw(); if (a === "report") toast("Merci, c'est signalé");
+      draw();
+      var fx = a === "vote" ? data.vote === v && document.querySelector('#av-v [data-v="' + v + '"]') : a === "post" ? data.list.filter(function (c) { return c.mine; }).length && document.querySelector('#av [data-c="' + data.list.filter(function (c) { return c.mine; })[0].id + '"]') : a === "reply" ? Array.from(document.querySelectorAll('#av [data-c="' + id + '"] .av-r')).pop() : null;
+      if (fx) fx.classList.add(a === "vote" ? "pop" : "new");
+      if (a === "report") toast("Merci, c'est signalé");
     } catch (x) { toast(x.message); }
     t.disabled = false;
   });
