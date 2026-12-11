@@ -268,14 +268,15 @@ function render() {
     if (!ps.length) h += '<p class="pfhint">Un profil garde ta liste, ta progression et tes réglages, sur tous tes appareils avec ta phrase secrète. Tu peux aussi continuer sans profil.</p>';   /* message affiché seulement la toute première fois */
     h += '<div class="pfactions">' + (!ps.length && !manage ? '<button type="button" class="btn" data-pf="skip">Continuer sans profil</button>' : '') + (ps.length ? '<button type="button" class="btn ghost" data-pf="manage">' + (manage ? "Terminé" : "Gérer les profils") + '</button>' : '') + '<button type="button" class="pflink" data-pf="restore">Me reconnecter avec ma phrase secrète</button></div>';
   } else if (mode === "form") {
-    var cu = customAv(), catList = PF_CATS.concat(cu.some(function (x) { return (x.cat || "x") === "x"; }) ? [{ id: "x", name: "Spécial" }] : []);
-    var cats = catList.map(function (k) { return '<button type="button" class="pftab' + (selCat === k.id ? " on" : "") + '" data-pf="cat" data-cat="' + k.id + '">' + k.name + '</button>'; }).join("");
-    var avs = PF_AVORDER.filter(function (k) { return k.charAt(0) === selCat; }).map(function (k) { return avBtn(k, PF_AV[k].n); }).join("") +
-      cu.filter(function (x) { return (x.cat || "x") === selCat; }).map(function (x) { return avBtn("u:" + x.id, x.name || "Photo"); }).join("");
+    var cu = customAv();
+    var catList = PF_CATS.concat([{ id: "x", name: "Spécial" }]).filter(function (k) { return cu.some(function (x) { return (x.cat || "x") === k.id; }); });
+    if (catList.length && !catList.some(function (k) { return k.id === selCat; })) selCat = catList[0].id;
+    var cats = catList.length > 1 ? catList.map(function (k) { return '<button type="button" class="pftab' + (selCat === k.id ? " on" : "") + '" data-pf="cat" data-cat="' + k.id + '">' + k.name + '</button>'; }).join("") : "";
+    var avs = cu.filter(function (x) { return catList.length < 2 || (x.cat || "x") === selCat; }).map(function (x) { return avBtn("u:" + x.id, x.name || "Photo"); }).join("");
     h = '<h1 class="pftitle" id="pftitle">' + (edit ? "Modifier le profil" : "Créer un profil") + '</h1><div class="pfform"><div class="pfpreview" id="pfprev">' + avHTML(selAv, selPhoto, 200) + '</div><div class="pffields">' +
       '<label class="f"><span>Nom</span><input type="text" id="pfname" maxlength="20" autocomplete="off" value="' + E(edit ? edit.name : "") + '" placeholder="Ton prénom ou pseudo"></label>' +
-      '<div class="pftabs">' + cats + '</div><div class="pfavs" id="pfavs">' + avs + '</div>' +
-      '<div class="pfphotorow"><label class="btn small ghost pffile">' + (selAv === "me" ? "Changer ma photo" : "Ma photo (galerie)") + '<input type="file" id="pfphoto" accept="image/*" hidden></label><span class="note">Rognée en carré, gardée sur ton appareil et dans ta sauvegarde chiffrée.</span></div><p class="note" id="pferr"></p>' +
+      (cats ? '<div class="pftabs">' + cats + '</div>' : '') + (avs ? '<div class="pfavs" id="pfavs">' + avs + '</div>' : '<p class="note">Aucune photo proposée pour l\'instant : ajoute la tienne depuis ta galerie.</p>') +
+      '<div class="pfphotorow"><label class="btn small ghost pffile" style="display:inline-flex;align-items:center;gap:8px">' + (selAv === "me" ? "Changer ma photo" : "Ma photo (galerie)") + '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="order:-1;flex:none"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="1.8"/><path d="M21 16l-5-5-8 9"/></svg><input type="file" id="pfphoto" accept="image/*" hidden></label><span class="note">Rognée en carré, gardée sur ton appareil et dans ta sauvegarde chiffrée.</span></div><p class="note" id="pferr"></p>' +
       '<div class="row"><button type="button" class="btn" data-pf="save">' + (edit ? "Enregistrer" : "Continuer") + '</button><button type="button" class="btn ghost" data-pf="back">Annuler</button>' + (edit ? '<button type="button" class="btn danger" data-pf="del">Supprimer</button>' : '') + '</div></div></div>';
   } else if (mode === "phrase") {
     h = '<h1 class="pftitle" id="pftitle">Ta phrase secrète</h1><div class="pfform one"><p class="lead">Elle te permet de retrouver ce profil (liste, progression, réglages) sur un autre appareil, ou si tu vides ton navigateur. <b>Note-la maintenant : elle ne sera plus jamais affichée.</b></p>' +
@@ -346,7 +347,7 @@ function onChange(e) {
   }).catch(function (er) { setErr(er && er.message ? er.message : "Impossible de lire cette image"); });
 }
 function onInput(e) { if (e.target.id === "pfname") setErr(""); }
-function startForm(p) { edit = p || null; selAv = p && avValid(p.avatar, p.photo) ? p.avatar : PF_AVORDER[Math.floor(Math.random() * PF_AVORDER.length)]; selPhoto = p && p.photo ? p.photo : ""; selCat = avCatOf(selAv); mode = "form"; render(); }
+function startForm(p) { edit = p || null; var cu0 = customAv(); selAv = p && avValid(p.avatar, p.photo) ? p.avatar : (cu0.length ? "u:" + cu0[0].id : ""); selPhoto = p && p.photo ? p.photo : ""; selCat = selAv ? avCatOf(selAv) : (cu0.length ? (cu0[0].cat || "x") : "x"); mode = "form"; render(); }
 function onClick(e) {
   var t = e.target.closest ? e.target.closest("[data-pf]") : null; if (!t) return;
   var a = t.dataset.pf, ps = metas();
@@ -370,7 +371,7 @@ function saveForm() {
   var n = (scr.querySelector("#pfname").value || "").replace(/\s+/g, " ").trim().slice(0, 20);
   if (!n) { setErr("Donne un nom à ton profil"); return; }
   if (metas().some(function (p) { return p.name.toLowerCase() === n.toLowerCase() && (!edit || p.id !== edit.id); })) { setErr("Un profil porte déjà ce nom"); return; }
-  if (selAv === "me" && !PHOTO_RE.test(selPhoto)) { setErr("Choisis une photo ou un avatar"); return; }
+  if (!selAv || !avValid(selAv, selPhoto)) { setErr("Choisis une photo ou ajoute la tienne depuis ta galerie"); return; }
   var ph = selAv === "me" ? selPhoto : "";
   if (edit) { update(edit.id, { name: n, avatar: selAv, photo: ph }); edit = null; mode = "choose"; paintBtn(); render(); if (cur() && cur().cloud) pushNow(true); return; }
   var btn = scr.querySelector('[data-pf="save"]'); btn.disabled = true;

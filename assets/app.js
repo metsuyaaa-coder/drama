@@ -244,7 +244,7 @@ function vmCount() {
   return m;
 }
 function vidmolySection() {
-  if (!isHead()) return "";
+  if (!ADMIN) return "";
   var m = vmCount(), keys = Object.keys(m).sort(function (a, b) { return m[b] - m[a]; }), cur = vmTld() || (keys[0] || "org");
   var tot = keys.reduce(function (t, k) { return t + m[k]; }, 0);
   var chips = ["org", "live", "me", "to", "net"].map(function (t) { return '<button type="button" class="btn ghost small" data-vmtld="' + t + '">.' + t + '</button>'; }).join("");
@@ -3141,8 +3141,8 @@ function avatarsSection() {
   return pnCard("user", "Photos de profil" + pnPill(list.length > 0, list.length + (list.length > 1 ? " photos" : " photo"), "Aucune"), "Ajoute des photos que tout le monde pourra choisir pour son profil.",
     '<div class="pnavform"><label class="f"><span>Nom</span><input type="text" id="avname" maxlength="24" autocomplete="off" placeholder="ex. Hallyu Star"></label>' +
     '<label class="f"><span>Catégorie</span><select id="avcat">' + opts + '</select></label>' +
-    '<label class="btn small ghost pnavfile">Choisir une image et l\'ajouter<input type="file" id="avfile" accept="image/*" hidden></label></div>' +
-    '<p class="note">L\'image est rognée en carré (256 px) et envoyée dans ton dépôt GitHub (dossier avatars). Il faut avoir lié GitHub dans le volet admin.</p>' + rows, 3);
+    '<label class="btn small ghost pnavfile" style="display:inline-flex;align-items:center;gap:8px">Choisir des images et les ajouter<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="order:-1;flex:none"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="1.8"/><path d="M21 16l-5-5-8 9"/></svg><input type="file" id="avfile" accept="image/*" multiple hidden></label></div>' +
+    '<p class="note">Tu peux choisir plusieurs images d\'un coup (le champ Nom sert de préfixe, sinon le nom du fichier est utilisé). Chaque image est rognée en carré (256 px) et envoyée dans ton dépôt GitHub (dossier avatars). Il faut avoir lié GitHub dans le volet admin.</p>' + rows, 3);
 }
 function blSection() {
   var on = blEnabled();
@@ -6787,7 +6787,7 @@ document.addEventListener("click", function (e) {
   var vmc = e.target.closest ? e.target.closest("[data-vmtld]") : null;
   if (vmc) { var vi = $("#vm-tld"); if (vi) vi.value = vmc.dataset.vmtld; return; }
   if (e.target.id === "vm-apply") {
-    if (!isHead()) return;
+    if (!ADMIN) return;
     var tld = String(($("#vm-tld") || {}).value || "").trim().toLowerCase().replace(/^\.+/, "");
     if (!vmValidTld(tld)) { toast("Domaine invalide (exemple : org, live, me)"); return; }
     var nb = Object.keys(vmCount()).reduce(function (t, k) { return t + (k === tld ? 0 : vmCount()[k]); }, 0);
@@ -6874,22 +6874,38 @@ $("#btn-key").addEventListener("click", function () {
       '<div class="row"><button class="btn ghost" type="button" id="copyhash">Copier la ligne</button><a class="btn" href="/">Continuer</a></div></div></div>';
   }).catch(function () { toast("Impossible de chiffrer la clé ici (ouvre le site en https)"); });
 });
-document.addEventListener("change", function (e) {   /* panneau admin : ajout d'une photo de profil */
+document.addEventListener("change", function (e) {   /* panneau admin : ajout d'une ou plusieurs photos de profil */
   var t = e.target; if (!t || t.id !== "avfile") return;
-  var f = t.files && t.files[0]; t.value = "";
-  if (!f || !isHead()) return;
+  var files = Array.prototype.slice.call(t.files || []); t.value = "";
+  if (!files.length || !isHead()) return;
   var gi = ghParse(ghRepo());
-  if (!gi || !ghToken()) { toast("Lie d'abord GitHub (volet admin) pour envoyer la photo"); return; }
-  var nm = (($("#avname") || {}).value || "").replace(/\s+/g, " ").trim().slice(0, 24) || f.name.replace(/\.[^.]+$/, "").slice(0, 24) || "Photo", cat = ($("#avcat") || {}).value || "x";
-  toast("Envoi de la photo…");
-  cropToJpeg(f, 256, .86).then(function (data) {
-    var id = "a" + Date.now().toString(36), path = "avatars/" + id + ".jpg";
-    return fetch("https://api.github.com/repos/" + gi.repo + "/contents/" + path, { method: "PUT", headers: ghHeaders({ "Content-Type": "application/json" }), body: JSON.stringify({ message: "Photo de profil : " + nm, content: data.split(",")[1], branch: gi.branch }) }).then(function (r) {
-      if (!r.ok) throw ghErr(r);
-      AVT = { items: AVT.items.concat([{ id: id, name: nm, cat: cat, src: "https://raw.githubusercontent.com/" + gi.repo + "/" + gi.branch + "/" + path }]), at: Date.now() };
-      avSave(); avRefresh(); viewPanel(); markDirty(); toast("Photo ajoutée");
+  if (!gi || !ghToken()) { toast("Lie d'abord GitHub (volet admin) pour envoyer les photos"); return; }
+  var base = (($("#avname") || {}).value || "").replace(/\s+/g, " ").trim().slice(0, 20), cat = ($("#avcat") || {}).value || "x";
+  var stamp = Date.now(), done = 0, failed = "";
+  var one = function (f, i) {
+    var nm = base ? (files.length > 1 ? base + " " + (i + 1) : base) : (f.name.replace(/\.[^.]+$/, "").slice(0, 24) || "Photo");
+    return cropToJpeg(f, 256, .86).then(function (data) {
+      var id = "a" + stamp.toString(36) + (i < 10 ? "0" : "") + i, path = "avatars/" + id + ".jpg";
+      return fetch("https://api.github.com/repos/" + gi.repo + "/contents/" + path, { method: "PUT", headers: ghHeaders({ "Content-Type": "application/json" }), body: JSON.stringify({ message: "Photo de profil : " + nm, content: data.split(",")[1], branch: gi.branch }) }).then(function (r) {
+        if (!r.ok) throw ghErr(r);
+        AVT = { items: AVT.items.concat([{ id: id, name: nm, cat: cat, src: "https://raw.githubusercontent.com/" + gi.repo + "/" + gi.branch + "/" + path }]), at: Date.now() };
+        avSave(); done++;
+      });
     });
-  }).catch(function (er) { toast(er && er.message ? er.message : "Impossible d'ajouter la photo"); });
+  };
+  /* une par une : GitHub refuse les envois simultanés sur la même branche */
+  var chain = Promise.resolve();
+  files.forEach(function (f, i) {
+    chain = chain.then(function () {
+      if (failed) return;
+      toast("Envoi de la photo " + (i + 1) + "/" + files.length + "…");
+      return one(f, i).catch(function (er) { failed = (er && er.message ? er.message : "Impossible d'ajouter la photo") + " (" + f.name + ")"; });
+    });
+  });
+  chain.then(function () {
+    if (done) { avRefresh(); viewPanel(); markDirty(); }
+    toast(failed ? (done ? done + " photo" + (done > 1 ? "s ajoutées" : " ajoutée") + ", puis erreur : " : "") + failed : done + " photo" + (done > 1 ? "s ajoutées" : " ajoutée"));
+  });
 });
 /* Vu : changer de catégorie, abandonner / reprendre une série (avant le clic sur la ligne, qui ouvre la fiche) */
 document.addEventListener("click", function (e) {
