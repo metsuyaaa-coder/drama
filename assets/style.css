@@ -2965,3 +2965,12 @@ dialog#founder::backdrop { background: rgba(0, 0, 0, .88); }
   .seasons.v-grid .epgrid { gap: 26px 14px; }
 }
 @media (prefers-reduced-motion: reduce) { .epc { animation: none; } .epimg img { transition: none; } }
+
+/* Paramètres : identifiant de profil (liste blanche admin) */
+.pfid-row { display: flex; align-items: center; gap: 12px; padding: 12px 16px; border: 1px solid var(--line); }
+.pfid-who { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.pfid-who b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pfid-who small { color: var(--dim); font-size: 12px; line-height: 1.4; }
+.pfid-tag { display: inline-block; margin-left: 6px; padding: 1px 6px; border: 1px solid var(--line); font-family: var(--mono); font-size: 10px; letter-spacing: .06em; text-transform: uppercase; color: var(--dim); font-weight: 400; }
+.pfid-code { font-family: var(--mono); font-size: 15px; letter-spacing: .08em; white-space: nowrap; }
+@media (max-width: 520px) { .pfid-row { flex-wrap: wrap; } .pfid-who { flex-basis: 100%; } .pfid-code { flex: 1; } }

@@ -117,10 +117,59 @@ function normalize(s) {
   return s;
 }
 
+/* ===== Liste blanche des profils (CONFIG.ADMIN_PROFILES) =====
+   Les accès admin restent protégés par mot de passe ; en plus, si la liste n'est pas vide, seuls les profils listés peuvent se connecter.
+   L'ID d'un profil = 8 caractères tirés d'un hash. Profil avec sauvegarde en ligne : même ID sur tous les appareils ; sinon l'ID est propre à l'appareil.
+   NB : le site est statique, ce filtre masque l'accès mais ne remplace pas un mot de passe solide. */
+function pfList() { var l = readJSON("noir.profiles", []); return Array.isArray(l) ? l.filter(function (p) { return p && p.id && p.name; }) : []; }
+function pfCurrent() {
+  var id = ""; try { id = localStorage.getItem("noir.pf.cur") || ""; } catch (e) {}
+  return pfList().filter(function (p) { return p.id === id; })[0] || null;
+}
+function pfShortId(base) { var h = sha256("dbm-profil:" + base).slice(0, 8).toUpperCase(); return h.slice(0, 4) + "-" + h.slice(4); }
+function pfIds(p) {   /* [ID principal (en ligne si dispo), ID de l'appareil] */
+  if (!p) return [];
+  var l = [];
+  if (p.cloud && p.cloud.id) l.push(pfShortId("c:" + p.cloud.id));
+  l.push(pfShortId("l:" + p.id));
+  return l;
+}
+function pfMainId(p) { return pfIds(p)[0] || ""; }
+function pfCleanId(v) { return String(v || "").replace(/[^0-9a-z]/gi, "").toUpperCase(); }
+function pfWhitelist() {
+  var out = [];
+  (CONFIG.ADMIN_PROFILES || []).forEach(function (e) {
+    var id = pfCleanId(e && typeof e === "object" ? e.id : e);
+    if (id) out.push({ id: id, name: e && e.name ? String(e.name) : "", roles: e && Array.isArray(e.roles) ? e.roles : null });
+  });
+  return out;
+}
+function pfRole(h) {
+  if (CONFIG.HEAD_HASH && h === CONFIG.HEAD_HASH) return "head";
+  if (isBlOnly(h)) return "bl";
+  return "admin";
+}
+/* role : "head" | "admin" | "bl" | "" (= le profil est-il dans la liste, quel que soit le rôle ?) */
+function pfAllowed(role) {
+  var wl = pfWhitelist();
+  if (!wl.length) return true;   /* liste vide : aucune restriction */
+  var ids = pfIds(pfCurrent()).map(pfCleanId);
+  var e = wl.filter(function (x) { return ids.indexOf(x.id) > -1; })[0];
+  if (!e) return false;
+  return !role || !e.roles || !e.roles.length || e.roles.indexOf(role) > -1;
+}
+function pfLockedHtml() {
+  var p = pfCurrent();
+  return '<div class="wrap"><div class="authbox"><h1>Accès réservé</h1><p class="lead">Seuls certains profils peuvent se connecter ici.' +
+    (p ? ' Ton ID de profil est <b class="pfid-code">' + esc(pfMainId(p)) + '</b> : envoie-le au Head admin pour qu\'il t\'ajoute à la liste.' : ' Choisis d\'abord un profil (bouton profil en haut), puis envoie son ID au Head admin.') +
+    '</p><div class="row"><a class="btn" href="/">Retour</a></div></div></div>';
+}
+
 /* Mode admin : connexion par mot de passe. Les visiteurs lisent catalog.json. */
 var ADMIN_ID = (function () {
   var v = readJSON("noir.admin", "");
   if (typeof v !== "string" || !v) return "";
+  if (!pfAllowed(pfRole(v))) return "";   /* profil hors liste blanche : pas d'accès (la session reste mémorisée pour les profils autorisés) */
   if (adminHashes().indexOf(v) > -1) return v;
   if (CONFIG.HEAD_HASH && v === CONFIG.HEAD_HASH) return v;
   if (blHashes().indexOf(v) > -1) return v;
@@ -1520,6 +1569,28 @@ document.addEventListener("click", function (e) {
   var nm = THEMES.filter(function (t) { return t[0] === PREFS.theme; })[0]; toast("Thème : " + (nm ? nm[1] : "Noir"));
   stRefresh();
 });
+/* ===== Paramètres > Données : ID de chaque profil de l'appareil (pour la liste blanche admin) ===== */
+function stProfilId() {
+  var ps = pfList(), cur = pfCurrent(), wl = pfWhitelist();
+  var head = '<div class="stsec"><div class="stlbl">Identifiant de profil</div>';
+  if (!ps.length) return head + '<p class="stnote">Aucun profil sur cet appareil. Crée un profil (bouton profil en haut) pour obtenir ton ID.</p></div>';
+  var rows = ps.map(function (p) {
+    var id = pfMainId(p), on = !!cur && cur.id === p.id;
+    var listed = wl.length ? pfIds(p).map(pfCleanId).some(function (x) { return wl.some(function (w) { return w.id === x; }); }) : null;
+    var sub = (p.cloud && p.cloud.id ? "Même ID sur tous tes appareils" : "ID propre à cet appareil (pas de sauvegarde en ligne)") + (listed === null ? "" : listed ? " · dans la liste blanche" : " · pas dans la liste blanche");
+    return '<div class="pfid-row"><div class="pfid-who"><b>' + esc(p.name) + (on ? ' <span class="pfid-tag">actif</span>' : '') + '</b><small>' + esc(sub) + '</small></div>' +
+      '<code class="pfid-code">' + esc(id) + '</code><button type="button" class="btn ghost small" data-pfcopy="' + esc(id) + '">Copier</button></div>';
+  }).join("");
+  return head + '<p class="stnote">Envoie l\'ID de ton profil au Head admin : s\'il l\'ajoute à la liste blanche, tu pourras te connecter en admin avec ce profil.</p>' + rows + '</div>';
+}
+document.addEventListener("click", function (e) {
+  var b = e.target.closest ? e.target.closest("[data-pfcopy]") : null;
+  if (!b) return;
+  var txt = b.dataset.pfcopy;
+  var done = function () { toast("ID copié : " + txt); };
+  if (navigator.clipboard && navigator.clipboard.writeText) { navigator.clipboard.writeText(txt).then(done, function () { toast(txt); }); return; }
+  try { var ta = document.createElement("textarea"); ta.value = txt; ta.style.position = "fixed"; ta.style.opacity = "0"; document.body.appendChild(ta); ta.select(); document.execCommand("copy"); document.body.removeChild(ta); done(); } catch (er) { toast(txt); }
+});
 function stBody(t) {
   if (t === "badges") {
     return '<div class="stsec"><div class="stlbl">Badges sur les affiches</div>' +
@@ -1534,7 +1605,7 @@ function stBody(t) {
       '<div class="stbtns"><button type="button" class="btn small" data-badgeall="1">Tout cacher</button><button type="button" class="btn ghost small" data-badgeall="0">Tout afficher</button></div></div>';
   }
   if (t === "data") {
-    return '<div class="stsec"><div class="stlbl">Transfert par code</div>' +
+    return stProfilId() + '<div class="stsec"><div class="stlbl">Transfert par code</div>' +
       '<p class="stnote">Passe ta liste, tes épisodes vus, ta reprise de lecture et tes séries suivies sur un autre appareil : génère un code ici, copie-le, puis colle-le dans « Entrer un code » sur l\'autre appareil. Rien n\'est envoyé sur un serveur. Les données de l\'autre appareil sont ajoutées aux tiennes, jamais effacées.</p>' +
       stAction("up", "Générer mon code", "Crée un code à copier.", "data-codegen", "Générer", false, 0) +
       stAction("down", "Entrer un code", "Colle un code reçu depuis un autre appareil.", "data-codeuse", "Entrer", true, 1) +
@@ -3914,6 +3985,7 @@ function viewLogin() {
     $("#app").innerHTML = '<div class="wrap"><div class="authbox"><h1>Admin</h1><p class="lead">L\'accès admin n\'est pas configuré sur ce site.</p><div class="row"><a class="btn" href="/">Retour</a></div></div></div>';
     return;
   }
+  if (!pfAllowed("")) { $("#app").innerHTML = pfLockedHtml(); return; }   /* liste blanche : ce profil n'est pas autorisé */
   $("#app").innerHTML = '<div class="wrap"><form class="authbox" id="login"><h1>Admin</h1><p class="lead">Entre ton mot de passe pour ajouter ou modifier des fiches.</p>' +
     '<label class="f"><span>Mot de passe</span><input type="password" id="pw" autocomplete="current-password"></label><p class="note" id="autherr"></p>' +
     '<div class="row"><button class="btn" type="submit">Entrer</button><a class="btn ghost" href="/">Retour</a></div></form></div>';
@@ -3973,6 +4045,7 @@ function viewHead() {
       '<div class="row"><button class="btn" type="submit">Créer</button><a class="btn ghost" href="/">Retour</a></div></form></div>';
     return;
   }
+  if (!headOk() && !pfAllowed("head")) { app.innerHTML = pfLockedHtml(); return; }   /* liste blanche */
   if (!headOk()) {
     app.innerHTML = '<div class="wrap"><form class="authbox" id="headlogin"><h1>Head admin</h1><p class="lead">Accès réservé : gestion des admins.</p>' +
       '<label class="f"><span>Mot de passe Head admin</span><input type="password" id="hpw" autocomplete="current-password"></label><p class="note" id="autherr"></p>' +
@@ -4024,6 +4097,7 @@ document.addEventListener("submit", function (e) {
   } else if (id === "headlogin") {
     e.preventDefault();
     var h = pwHash("head:" + $("#hpw").value);
+    if (!pfAllowed("head")) { $("#hpw").value = ""; authError(e.target, "Ton profil n'a pas accès à ce compte."); return; }   /* liste blanche */
     if (CONFIG.HEAD_HASH && h === CONFIG.HEAD_HASH) { loginAdmin(true, h); headDraft = configAdmins(); blDraft = configBlUp(); viewHead(); toast("Head admin : toutes les permissions"); }
     else { $("#hpw").value = ""; authError(e.target, "Mot de passe incorrect"); }
   } else if (id === "headadd") {
@@ -6414,11 +6488,14 @@ document.addEventListener("submit", function (e) {
   } else if (id === "login") {
     e.preventDefault();
     var pwv = $("#pw").value;
-    var ph = pwHash(pwv);
-    if (adminHashes().indexOf(ph) > -1) unlockToken(pwv).then(function () { loginAdmin(false, ph); });
-    else if (CONFIG.HEAD_HASH && pwHash("head:" + pwv) === CONFIG.HEAD_HASH) unlockToken(pwv).then(function () { loginAdmin(false, CONFIG.HEAD_HASH); });
-    else if (blHashes().indexOf(ph) > -1) loginAdmin(false, ph);   /* uploadeur BL */
-    else { $("#pw").value = ""; authError(e.target, "Mot de passe incorrect"); }
+    var ph = pwHash(pwv), hit = "", unlock = false;
+    if (adminHashes().indexOf(ph) > -1) { hit = ph; unlock = true; }
+    else if (CONFIG.HEAD_HASH && pwHash("head:" + pwv) === CONFIG.HEAD_HASH) { hit = CONFIG.HEAD_HASH; unlock = true; }
+    else if (blHashes().indexOf(ph) > -1) hit = ph;   /* uploadeur BL */
+    if (!hit) { $("#pw").value = ""; authError(e.target, "Mot de passe incorrect"); return; }
+    if (!pfAllowed(pfRole(hit))) { $("#pw").value = ""; authError(e.target, "Ton profil n'a pas accès à ce compte."); return; }   /* liste blanche */
+    if (unlock) unlockToken(pwv).then(function () { loginAdmin(false, hit); });
+    else loginAdmin(false, hit);
   } else if (id === "setpw") {
     e.preventDefault();
     if (!ADMIN) return;
