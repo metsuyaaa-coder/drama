@@ -2,6 +2,7 @@
   "functions": { "api/notify.js": { "maxDuration": 30 }, "api/profile.js": { "maxDuration": 20 } },
   "git": { "deploymentEnabled": { "profiles": false } },
   "rewrites": [
+    { "source": "/sitemap.xml", "destination": "/api/sitemap" },
     {
       "source": "/",
       "has": [
