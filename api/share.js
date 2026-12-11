@@ -8,9 +8,9 @@ const IMAGE_PAR_DEFAUT = "/dbm.png?v=2";
 
 /* ===== Textes des pages (modifie-les ici comme tu veux) ===== */
 const PAGES = {
-  "/":            { titre: "DramaByM", desc: "Ton répertoire de dramas, séries et films à regarder en streaming ou à télécharger, avec les nouveaux épisodes toujours à jour." },
-  "/series":      { titre: "Séries · DramaByM", desc: "Toutes les séries et dramas du répertoire DramaByM : filtre par langue, plateforme ou genre et lance ton prochain épisode." },
-  "/films":       { titre: "Films · DramaByM", desc: "Tous les films du répertoire DramaByM, à regarder en streaming ou à télécharger." },
+  "/":            { titre: "DramaByM · Drama coréen gratuit, kdrama streaming VF VOSTFR", desc: "Site de drama coréen gratuit : regarde tes kdrama en streaming VF et VOSTFR en France, avec les nouveaux épisodes toujours à jour. Séries, films et BL." },
+  "/series":      { titre: "Séries et kdrama en streaming VF VOSTFR · DramaByM", desc: "Toutes les séries et dramas coréens en streaming gratuit, en VF ou VOSTFR : filtre par langue, plateforme ou genre et lance ton prochain épisode." },
+  "/films":       { titre: "Films coréens en streaming VF VOSTFR · DramaByM", desc: "Tous les films coréens et asiatiques en streaming gratuit, en VF ou VOSTFR, à regarder ou à télécharger." },
   "/calendrier":  { titre: "Calendrier · DramaByM", desc: "Les prochains épisodes de la semaine : ne rate aucune sortie de tes dramas préférés." },
   "/ma-liste":    { titre: "Ma liste · DramaByM", desc: "Ta liste perso sur DramaByM : tes titres à voir, ceux que tu as aimés et ta progression." },
   "/demande":     { titre: "Faire une demande · DramaByM", desc: "Il manque un titre au répertoire ? Demande-le ici, en streaming ou en téléchargement, et il sera ajouté dès que possible." },
@@ -40,6 +40,19 @@ const TEXTE_ACTEUR = (n, titres) => ({
     ? coupe("Les titres avec " + n + " sur DramaByM : " + titres.slice(0, 4).join(", ") + (titres.length > 4 ? " et " + (titres.length - 4) + " autre" + (titres.length - 4 > 1 ? "s" : "") : "") + ".", 240)
     : "Les titres avec " + n + " disponibles sur DramaByM."
 });
+
+/* titre et description « SEO » d'une fiche : n'annonce que les langues et le pays réellement présents dans le catalogue */
+function seoFiche(s) {
+  const film = s.type === "movie";
+  const pays = Array.isArray(s.origin_country) ? s.origin_country[0] : "";
+  const genre = film ? "Film" : ({ KR: "Kdrama", CN: "Cdrama", JP: "Drama japonais", TH: "Drama thaï", TW: "Drama taïwanais" }[pays] || "Série");
+  const langs = ["VF", "VOSTFR"].filter((l) => Array.isArray(s.langs) && s.langs.indexOf(l) > -1);
+  const lg = langs.join(" et ");
+  return {
+    titre: coupe(s.name + (lg ? " " + lg : "") + " · " + genre + " streaming gratuit", 62) + " | DramaByM",
+    pre: "Regarde " + s.name + (s.original_name && s.original_name !== s.name ? " (" + s.original_name + ")" : "") + " en streaming" + (lg ? " " + lg : "") + " gratuit en France. "
+  };
+}
 
 /* ligne d'infos d'une fiche : « Série · 2 saisons · 16 épisodes · ★ 8.5 · Romance / Drame » */
 function infosFiche(s) {
@@ -106,6 +119,7 @@ function balises(o) {
     '<meta property="og:image" content="' + esc(o.image) + '">'
   ];
   if (o.defaut) L.push('<meta property="og:image:width" content="1200">', '<meta property="og:image:height" content="630">');
+  L.push('<link rel="canonical" href="' + esc(o.url) + '">');
   L.push(
     '<meta name="twitter:card" content="' + esc(o.card || "summary_large_image") + '">',
     '<meta name="twitter:title" content="' + esc(o.titre) + '">',
@@ -118,6 +132,7 @@ function balises(o) {
 function injecte(html, o) {
   const propre = html
     .replace(/<title>[\s\S]*?<\/title>\s*/i, "")
+    .replace(/<link\s+rel="canonical"[^>]*>\s*/i, "")
     .replace(/<meta\s+(?:property|name)="(?:og:[^"]*|twitter:[^"]*|description)"[^>]*>\s*/gi, "");
   /* on glisse le bloc juste après <meta charset> (il doit rester dans les 1024 premiers octets) */
   if (/<meta\s+charset=[^>]*>/i.test(propre)) return propre.replace(/<meta\s+charset=[^>]*>/i, (m) => m + "\n" + balises(o));
@@ -162,9 +177,10 @@ module.exports = async (req, res) => {
         const en = await banniereAnglaise(s);                 // bannière avec texte anglais si TMDB en a une
         const img = en || hq(s.backdrop || s.poster);
         const infos = infosFiche(s);
-        const syn = coupe(infos + " — " + (propre(s.overview) || ("Regarde " + s.name + " sur DramaByM.")), 250);
+        const seo = seoFiche(s);
+        const syn = coupe(seo.pre + infos + " — " + (propre(s.overview) || ""), 250);
         return reponse(injecte(html, Object.assign(base, {
-          titre: s.name + (s.year ? " (" + s.year + ")" : "") + " · DramaByM",
+          titre: seo.titre,
           desc: syn,
           type: film ? "video.movie" : "video.tv_show",
           image: /^https?:\/\//i.test(img) ? img : base.image,
