@@ -1,231 +1,142 @@
-/* Avis : 👍/👎, commentaires sur les fiches, onglet Modération du panel. */
-(function () {
-  var P = {
-    up: '<path d="M7 11v9H4v-9zM7 11l4-8c2 0 3 1.500 2.500 3.500L13 9h6a2 2 0 012 2.300l-1.200 7A2 2 0 0117.800 20H7"/>',
-    down: '<path d="M7 13V4H4v9zM7 13l4 8c2 0 3-1.500 2.500-3.500L13 15h6a2 2 0 002-2.300l-1.200-7A2 2 0 0017.800 4H7"/>',
-    chat: '<path d="M4 5h16v11H9l-5 4z"/>', reply: '<path d="M9 7l-5 5 5 5M4 12h10a6 6 0 016 6"/>', pen: '<path d="M4 20l4-1L19 8l-3-3L5 16z"/>',
-    send: '<path d="M4 12l16-8-6 16-3-7z"/>',
-    flag: '<path d="M5 21V4h13l-3 4 3 4H5"/>',
-    trash: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>', user: '<circle cx="12" cy="8" r="4"/><path d="M4 21c1-5 15-5 16 0"/>'
-  };
-  function ic(n) { return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + P[n] + '</svg>'; }
-  var css = document.createElement("style");
-  css.textContent = [
-    ".seasons details.season{border:0}.seasons details.season>summary,.seasons.multi details.season>summary,.seasons details.season>summary:hover{display:flex;justify-content:flex-start;gap:8px;background:none;border:0;padding:0 0 12px;font:400 14px var(--body);color:var(--dim);text-transform:none;letter-spacing:0;pointer-events:none}.seasons details.season>summary i{border:0;padding:0;font:inherit}.seasons details.season>summary .sm::after{content:none}",
-    ".seasons .epbar *,.seasons .epimg,.seasons .bdg{border-radius:0!important}.seasons .epc.next .epimg{border:2px solid #22c55e;box-shadow:0 0 0 1px rgba(34,197,94,.35),0 8px 26px rgba(34,197,94,.2)}.seasons .epc.next .bdg.st{background:#16a34a;color:#fff}.seasons .epc.soon{filter:grayscale(1) opacity(.4)}.seasons .epc.soon .bdg.st{display:none}",
-    ".seasons .epbar{flex-wrap:nowrap!important;gap:8px}.seasons .epbar .seasonpick{min-width:0}.seasons .epbar .seasontog{white-space:nowrap}.seasons .epbar>:last-child{flex:none}",
-    "@media (max-width:420px){.seasons .seasonpick .seasontog{padding:10px;gap:7px}.seasons .seasonpick .seasontog .cnt{padding:3px 6px;font-size:11px}}@media (max-width:350px){.seasons .seasonpick .seasontog .cnt{display:none}}",
-    ".av{margin-top:40px;margin-bottom:40px;scroll-margin-top:90px}.av svg,.av-b svg{width:18px;height:18px;flex:none}.av h2{font:900 30px var(--display);text-transform:uppercase;display:flex;gap:10px;align-items:center;margin:0 0 18px}",
-    ".av-row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.av-b{display:inline-flex;gap:8px;align-items:center;background:var(--s1);color:var(--fg);border:1px solid var(--line);border-radius:999px;padding:9px 16px;font:700 14px var(--body);cursor:pointer;transition:transform .15s,background .2s,color .2s}.av-b.on{background:var(--acc);color:var(--on-acc)}.av-b:active{transform:scale(.92)}.av-b:disabled{opacity:.5}.av-s{background:none;padding:6px 12px;font-size:12px;color:var(--dim)}",
-    ".av-in{width:100%;background:var(--panel);color:var(--fg);border:1px solid var(--line);border-radius:12px;padding:12px 14px;font:500 15px var(--body)}.av-box{display:grid;gap:10px;margin:16px 0;max-width:720px}",
-    ".av-pf{width:42px;height:42px;flex:none;border-radius:10px;overflow:hidden;background:var(--s1)}.av-r .av-pf{width:32px;height:32px;border-radius:8px}.av .av-pf img,.av .av-pf svg{display:block;width:100%;height:100%;object-fit:cover;border-radius:0}",
-    ".av-comp{display:flex;gap:12px;max-width:720px;margin-bottom:18px}.av-cm{flex:1;min-width:0;background:var(--panel);border:1px solid var(--line);border-radius:18px;transition:border-color .2s}.av-cm:focus-within{border-color:var(--fg)}",
-    ".av-cm textarea{display:block;width:100%;min-height:52px;max-height:220px;resize:none;background:none;border:0;outline:0;box-shadow:none;color:var(--fg);font:500 15px var(--body);padding:15px 16px 4px}",
-    ".av-foot{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:6px 8px 8px 16px}.av-n{color:var(--dim);font:500 11px var(--mono)}",
-    ".av-c{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:16px;max-width:720px;margin-top:10px;overflow-wrap:anywhere}.av-c p{margin:6px 0 10px;line-height:1.5}.av-c small{color:var(--dim);font-size:12px}",
-    ".av-f,.av-r{display:flex;gap:12px;align-items:flex-start}.av-bd{flex:1;min-width:0}.av-hd{display:flex;flex-wrap:wrap;gap:8px;align-items:baseline}.av-act{display:flex;flex-wrap:wrap;gap:16px}.av-act .av-b{background:none;border:0;padding:2px 0;font-size:12px;color:var(--dim)}.av-act .av-b:hover{color:var(--fg)}.av-act svg{width:15px;height:15px}",
-    ".av-r{margin-top:14px;padding-top:14px;border-top:1px solid var(--line)}.av-r p{margin-bottom:6px}.av-c .av-comp{margin:14px 0 0}.av-c .av-cm{background:var(--bg)}",
-    ".av-b.av-pop{animation:avpop .5s}.av-b.av-pop svg{animation:avspin .6s}.av-new{animation:avin .6s both}.av-more{animation:avin .45s both}",
-    "#av-v{gap:10px}#av-v .av-b,.av .av-row>.av-b:not(.av-send){justify-content:center;border-radius:0;border:1px solid var(--acc);background:transparent;color:var(--fg);padding:11px 22px;font-weight:700;font-size:14px;letter-spacing:.06em;text-transform:uppercase}",
-    "#av-v .av-b.on{background:var(--acc);color:var(--on-acc)}@media (hover:hover){#av-v .av-b:hover,.av .av-row>.av-b:not(.av-send):hover{background:var(--acc);color:var(--on-acc)}#av-v .av-b.on:hover{background:transparent;color:var(--fg)}}",
-    "@media (max-width:620px){#av-v .av-b{flex:1 1 70px;padding:11px 12px}#av-v .av-b[data-av=goto]{flex:3 1 190px}}.av-send{background:var(--acc);color:var(--on-acc);border-color:transparent}",
-    "@keyframes avpop{40%{transform:scale(1.25)}70%{transform:scale(.94)}}@keyframes avspin{40%{transform:rotate(-18deg) translateY(-3px)}}@keyframes avin{from{opacity:0;transform:translateY(18px) scale(.97)}}",
-    "@media (prefers-reduced-motion:reduce){.av *,.av-b{animation:none!important}}html.noanim .av *,html.noanim .av-b{animation:none!important}"
-  ].join("");
-  document.head.appendChild(css);
+/* Commentaires et votes liés aux profils du site (Redis ajouté depuis Vercel > Storage).
+   Seule variable à créer : MOD_PASSWORD (modération). */
+var crypto = require("crypto");
+var E = process.env, hits = {};
+var URL_ = E.KV_REST_API_URL || E.UPSTASH_REDIS_REST_URL, KEY = E.KV_REST_API_TOKEN || E.UPSTASH_REDIS_REST_TOKEN;
+function limited(k, max, win) {
+  var now = Date.now(); if (Object.keys(hits).length > 3000) hits = {};
+  var a = (hits[k] || []).filter(function (t) { return now - t < win; });
+  hits[k] = a; if (a.length >= max) return true; a.push(now); return false;
+}
+async function db() {
+  var r = await fetch(URL_, { method: "POST", headers: { Authorization: "Bearer " + KEY }, body: JSON.stringify(Array.from(arguments)) });
+  var j = await r.json(); if (!r.ok || j.error) throw new Error(j.error || r.status);
+  return j.result;
+}
+async function json() { var v = await db.apply(null, arguments); return v ? JSON.parse(v) : null; }
+function pack(show, user) { return Buffer.from(JSON.stringify([show, user])).toString("base64url"); }
+function unpack(id) { try { return JSON.parse(Buffer.from(String(id), "base64url").toString()); } catch (e) { return ["", ""]; } }
+function view(c) { return { id: pack(c.show, c.user), body: c.body, show_id: c.show, show_name: c.name, hidden: c.hidden, reports: c.reports, created_at: c.at, users: { pseudo: c.pseudo } }; }
+async function drop(show, user) { await db("HDEL", "c:" + show, user); await db("ZREM", "cidx", pack(show, user)); await db("DEL", "r:" + pack(show, user)); }
+async function replies(cid) { return (await db("HVALS", "r:" + cid)).map(function (v) { return JSON.parse(v); }).sort(function (a, b) { return a.at < b.at ? -1 : 1; }); }
+async function people(ids) {
+  var set = Array.from(new Set(ids)), map = {};
+  if (set.length) (await db.apply(null, ["MGET"].concat(set.map(function (i) { return "p:" + i; })))).forEach(function (v, n) { map[set[n]] = v ? JSON.parse(v) : {}; });
+  return map;
+}
+function mac(s) { return crypto.createHmac("sha256", "avis:" + KEY).update(s).digest("base64url"); }
+function same(a, b) { return crypto.timingSafeEqual(Buffer.from(mac(a)), Buffer.from(mac(b))); }
+function sha(v) { return crypto.createHash("sha256").update(v).digest("hex"); }
 
-  var mod = "";
-  try { mod = sessionStorage.getItem("dbm.mod") || ""; } catch (e) {}
-  function prof() { return window.PF && PF.current(); }
-  /* clé du profil : la même sur tous les appareils si le profil est sauvegardé en ligne */
-  async function pkey(p) {
-    var hex = function (u) { return Array.from(new Uint8Array(u), function (x) { return ("0" + x.toString(16)).slice(-2); }).join(""); };
-    if (p.cloud) return hex(await crypto.subtle.digest("SHA-256", new TextEncoder().encode("avis|" + p.cloud.id + p.cloud.auth)));
-    var k = localStorage.getItem("dbm.avis.k." + p.id);
-    if (!k) { k = hex(crypto.getRandomValues(new Uint8Array(32))); localStorage.setItem("dbm.avis.k." + p.id, k); }
-    return k;
-  }
-  async function api(o) {
-    var p = prof();
-    if (p) { o.key = await pkey(p); o.pseudo = p.name; if (o.op === "post" || o.op === "reply") { o.avatar = p.avatar; o.photo = p.photo || ""; } }
-    var r = await fetch("/api/avis", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(o) });
-    var j = await r.json().catch(function () { return {}; });
-    if (!r.ok) throw new Error(j.error || "Erreur");
-    return j;
-  }
+/* Retire liens, domaines, invitations, e-mails et numéros. */
+var TLD = "(?:com|net|org|fr|ma|io|co|tv|me|gg|xyz|app|site|online|shop|info|biz|ru|to|cc|link|live|top|vip|club|ly)";
+function clean(v) {
+  return String(v || "").normalize("NFKC").replace(/[\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e]/g, " ")
+    .replace(/\s*[\[(]\s*(?:\.|dot|point)\s*[\])]\s*/gi, ".")
+    .replace(/\b[\w.+-]+@[\w-]+\.\w+\b/g, " ")
+    .replace(/(?:https?|hxxps?)\s*:\s*\/\/\S+|\bwww\.\S+/gi, " ")
+    .replace(new RegExp("\\b(?:[a-z0-9-]+\\.)+" + TLD + "\\b(?:\\/\\S*)?", "gi"), " ")
+    .replace(/\b(?:discord(?:app)?|telegram|whatsapp)\s*(?:\.|\/)\S+/gi, " ")
+    .replace(/\+?\d(?:[ .-]?\d){8,}/g, " ")
+    .replace(/\s+/g, " ").trim();
+}
+var PUB = /code promo|parrainage|gagne[zr]? de l'argent|casino|1xbet|crypto|iptv|abonne[ -]?(toi|vous)|suis[ -]moi sur/i;
 
-  /* ---- Fiche ---- */
-  var sid = "", data = null, editing = false, replyTo = "", limit = 7, from = 99999;
-  function pic(x) { return '<span class="av-pf">' + (PF.html ? PF.html(x.avatar, x.photo, 42) : ic("user")) + '</span>'; }
-  function ago(d) {
-    var m = Math.floor((Date.now() - new Date(d)) / 60000);
-    return m < 1 ? "à l'instant" : m < 60 ? "il y a " + m + " min" : m < 1440 ? "il y a " + Math.floor(m / 60) + " h" : m < 10080 ? "il y a " + Math.floor(m / 1440) + " j" : new Date(d).toLocaleDateString("fr-FR");
-  }
-  function body(x, actions, extra) { return pic(x) + '<div class="av-bd"><div class="av-hd"><b>' + esc(x.pseudo) + '</b><small>' + ago(x.at) + '</small></div><p>' + esc(x.body) + '</p><div class="av-act">' + actions + '</div>' + (extra || "") + '</div>'; }
-  function btn(a, icon, label, id, rid) { return '<button type="button" class="av-b" data-av="' + a + '" data-id="' + (id || "") + '" data-rid="' + (rid || "") + '">' + ic(icon) + label + '</button>'; }
-  function comp(me, cls, max, hint, value, a, label, id) {
-    return '<div class="av-comp">' + pic(me) + '<div class="av-cm"><textarea class="' + cls + '" rows="1" maxlength="' + max + '" placeholder="' + hint + '">' + esc(value) + '</textarea><div class="av-foot"><span class="av-n">' + value.length + '/' + max + '</span><button type="button" class="av-b av-send" data-av="' + a + '" data-id="' + (id || "") + '">' + ic("send") + label + '</button></div></div></div>';
-  }
-  function size(t) { t.style.height = "auto"; t.style.height = t.scrollHeight + "px"; }
-  document.addEventListener("input", function (e) {
-    var box = e.target.closest && e.target.closest(".av-cm"); if (!box) return;
-    box.querySelector(".av-n").textContent = e.target.value.length + "/" + e.target.maxLength; size(e.target);
-  });
-  function draw() {
-    var el = document.getElementById("av"); if (!el || !data) return;
-    var p = prof(), own = data.list.filter(function (c) { return c.mine; })[0];
-    var keep = function (s, d) { var n = el.querySelector(s); return n ? n.value : d; };
-    var draft = keep(".av-main", own ? own.body : ""), rdraft = keep(".av-rep", "");
-    var vb = function (v, n, icon, label) { return '<button type="button" class="av-b' + (data.vote === v ? ' on' : '') + '" data-av="vote" data-v="' + v + '" aria-label="' + label + '" aria-pressed="' + (data.vote === v) + '">' + ic(icon) + n + '</button>'; };
-    var top = document.getElementById("av-v");
-    if (top) top.innerHTML = vb(1, data.up, "up", "J'aime") + vb(-1, data.down, "down", "Je n'aime pas") + '<button type="button" class="av-b" data-av="goto">' + ic("chat") + 'Commentaires (' + data.list.length + ')</button>';
-    var form = !p ? '<div class="av-box"><small class="note">Crée un profil pour commenter et voter.</small><div class="av-row"><button type="button" class="av-b av-send" data-av="profil">' + ic("user") + 'Créer un profil</button></div></div>'
-      : (!own || editing) ? comp(p, "av-main", 600, "Écris un commentaire…", draft, "post", own ? "Enregistrer" : "Publier") : "";
-    el.innerHTML = '<h2>' + ic("chat") + 'Commentaires (' + data.list.length + ')</h2>' + form +
-      (data.list.slice(0, limit).map(function (c, n) {
-        var replies = c.replies.map(function (r) { return '<div class="av-r">' + body(r, r.mine ? btn("delReply", "trash", "Supprimer", c.id, r.rid) : btn("report", "flag", "Signaler", c.id, r.rid)) + '</div>'; }).join("");
-        var write = replyTo === c.id && p ? comp(p, "av-rep", 300, "Répondre à " + esc(c.pseudo) + "…", rdraft, "reply", "Envoyer", c.id) : "";
-        return '<article class="av-c av-f' + (n >= from ? ' av-more' : '') + '" data-c="' + c.id + '">' + body(c, btn("answer", "reply", "Répondre", c.id) + (c.mine ? btn("edit", "pen", "Modifier") + btn("del", "trash", "Supprimer", c.id) : btn("report", "flag", "Signaler", c.id)), replies + write) + '</article>';
-      }).join("") || '<small class="note">Aucun commentaire. Lance la discussion !</small>') +
-      (data.list.length > limit ? '<div class="av-row" style="margin-top:14px"><button type="button" class="av-b" data-av="plus">Afficher plus (' + (data.list.length - limit) + ')</button></div>' : '');
-    from = 99999;
-    el.querySelectorAll(".av-cm textarea").forEach(size);
-  }
-  async function mount(id) {
-    var app = document.getElementById("app"); if (!app.querySelector(".detail")) return;
-    var el = document.getElementById("av");
-    if (!el) { el = document.createElement("section"); el.id = "av"; el.className = "wrap av";
-      var node = Array.from(app.querySelectorAll("h2,h3")).filter(function (n) { return /titres similaires/i.test(n.textContent); })[0];
-      while (node && node.parentNode !== app) node = node.parentNode;
-      app.insertBefore(el, node || null); }
-    var row = app.querySelector(".detail .row");
-    if (row && !document.getElementById("av-v")) row.insertAdjacentHTML("afterend", '<div id="av-v" class="av-row" style="margin-top:12px"></div>');
-    sid = String(id); data = null; editing = false; replyTo = ""; limit = 7;
-    try { var d = await api({ op: "list", show: sid }); if (sid === String(id)) { data = d; draw(); goReply(); } } catch (e) { el.innerHTML = ""; }
-  }
-
-  /* ---- Modération ---- */
-  var modView = "c";
-  async function modLoad(op, id, rid) {
-    var el = document.getElementById("av-mod"); if (!el) return;
-    if (!mod) { el.innerHTML = '<div class="av-box"><input class="av-in" id="av-m" type="password" placeholder="Mot de passe modération"><button type="button" class="btn" data-av="modin">Ouvrir</button></div>'; return; }
-    var tabs = '<div class="av-row" style="margin-bottom:16px">' + [["c", "Commentaires"], ["l", "Fiches likées"]].map(function (k) { return '<button type="button" class="av-b' + (modView === k[0] ? " on" : "") + '" data-av="avtab" data-v="' + k[0] + '">' + k[1] + '</button>'; }).join("") + '</div>';
-    try {
-      if (modView === "l") {
-        var lk = await api({ op: "modLikes", mod: mod });
-        el.innerHTML = tabs + '<h2>' + ic("up") + 'Fiches likées (' + lk.list.length + ')</h2>' + (lk.list.map(function (x) {
-          var f = typeof byId === "function" ? byId(x.show) : null;
-          return '<article class="av-c av-f"><span class="av-pf" style="width:48px;height:68px;border-radius:6px">' + (f && f.poster ? '<img src="' + esc(f.poster) + '" alt="" loading="lazy">' : "") + '</span><div class="av-bd"><b><a href="/serie/' + esc(x.show) + '">' + esc(f ? f.name : x.show) + '</a></b><p style="margin:6px 0 0">' + ic("up").replace("<svg", '<svg style="width:15px;height:15px;vertical-align:-2px"') + " " + x.up + " J'aime" + (x.down ? " · " + x.down + " Je n'aime pas" : "") + '</p></div></article>';
-        }).join("") || '<small class="note">Aucune fiche likée pour l\'instant.</small>');
-        return;
+module.exports = async function (req, res) {
+  function out(c, o) { res.status(c).json(o); }
+  if (req.method !== "POST") return out(405, { error: "POST uniquement" });
+  try { if (req.headers.origin && new URL(req.headers.origin).host !== req.headers.host) return out(403, { error: "Origine refusée" }); } catch (e) { return out(403, { error: "Origine refusée" }); }
+  if (!URL_ || !KEY) return out(501, { error: "Avis non configurés" });
+  var b = req.body || {}; if (typeof b === "string") { try { b = JSON.parse(b); } catch (e) { b = {}; } }
+  var op = String(b.op), ip = String(req.headers["x-forwarded-for"] || "?").split(",")[0];
+  var show = String(b.show || "").slice(0, 40);
+  try {
+    if (op.indexOf("mod") === 0) {
+      if (limited("mod" + ip, 60, 600000)) return out(429, { error: "Trop d'essais" });
+      if (!E.MOD_PASSWORD || !same(String(b.mod || ""), E.MOD_PASSWORD)) return out(401, { error: "Mot de passe modération incorrect" });
+      var t = unpack(b.id), c = t[0] ? await json("HGET", "c:" + t[0], t[1]) : null;
+      if (c && op === "modDel") await drop(c.show, c.user);
+      if (c && op === "modDelReply") await db("HDEL", "r:" + b.id, String(b.rid));
+      if (c && op === "modShow") { c.hidden = false; c.reports = []; await db("HSET", "c:" + c.show, c.user, JSON.stringify(c)); }
+      if (c && op === "modBan") {
+        await db("SADD", "ban", c.user);
+        for (var id of await db("ZRANGE", "cidx", 0, -1)) { var x = unpack(id); if (x[1] === c.user) await drop(x[0], x[1]);
+          else for (var rr of await replies(id)) if (rr.user === c.user) await db("HDEL", "r:" + id, rr.rid); }
+        for (var sh of await db("SMEMBERS", "uv:" + c.user)) await db("HDEL", "v:" + sh, c.user);
       }
-      var j = await api({ op: op || "modList", id: id, rid: rid, mod: mod });
-      j.list.sort(function (a, b) { return b.reports.length - a.reports.length; });
-      el.innerHTML = tabs + '<h2>' + ic("flag") + 'Commentaires (' + j.list.length + ')</h2>' + j.list.map(function (c) {
-        var b = function (a, n, t) { return '<button type="button" class="av-b av-s" data-av="' + a + '" data-id="' + c.id + '">' + ic(n) + t + '</button>'; };
-        return '<article class="av-c"><b>' + esc(c.users.pseudo) + '</b> · <a href="/serie/' + esc(c.show_id) + '">' + esc(c.show_name || c.show_id) + '</a> <small>' + (c.reports.length ? "· " + c.reports.length + " signalement(s)" : "") + (c.hidden ? " · masqué" : "") + '</small><p>' + esc(c.body) + '</p>' + c.replies.map(function (r) { return '<div class="av-r"><b>' + esc(r.pseudo) + '</b> <small>' + (r.reports ? r.reports + " signalement(s)" : "") + '</small><p>' + esc(r.body) + '</p><button type="button" class="av-b av-s" data-av="modDelReply" data-id="' + c.id + '" data-rid="' + r.rid + '">' + ic("trash") + 'Supprimer</button></div>'; }).join("") + '<div class="av-row">' + b("modDel", "trash", "Supprimer") + (c.reports.length || c.hidden ? b("modShow", "up", "Valider") : "") + b("modBan", "user", "Bannir") + '</div></article>';
-      }).join("");
-    } catch (e) { toast(e.message); mod = ""; modLoad(); }
-  }
+      var all = [];
+      for (var i of await db("ZRANGE", "cidx", 0, 199, "REV")) { var y = unpack(i), z = await json("HGET", "c:" + y[0], y[1]); if (z) all.push(Object.assign(view(z), { replies: (await replies(i)).map(function (q) { return { rid: q.rid, body: q.body, pseudo: q.pseudo, reports: q.reports.length }; }) })); }
+      return out(200, { list: all });
+    }
 
-  /* Profil créé depuis une fiche : on y revient et la page se recharge */
-  var BACK = "dbm.avis.back";
-  function openProfile() {
-    sessionStorage.setItem(BACK, location.pathname);
-    PF.open("choose");
-    var root = document.documentElement, watch = new MutationObserver(function () {
-      if (root.classList.contains("pfopen")) return;
-      watch.disconnect();
-      if (prof()) setTimeout(back, 1500); else sessionStorage.removeItem(BACK);
+    /* le profil envoie une clé secrète ; seule son empreinte est gardée */
+    var me = /^[0-9a-f]{64}$/.test(String(b.key)) ? sha(b.key) : null;
+    var pseudo = clean(b.pseudo).slice(0, 20);
+    if (!pseudo || PUB.test(pseudo)) pseudo = "Anonyme";
+    if (op !== "list") {
+      if (!me) return out(401, { error: "Crée un profil d'abord" });
+      if (await db("SISMEMBER", "ban", me)) return out(403, { error: "Profil bloqué" });
+      if (limited("w" + ip, 20, 60000)) return out(429, { error: "Doucement, réessaie dans une minute" });
+    }
+    if (op === "notifs") {
+      var alive = [];
+      for (var raw of await db("LRANGE", "n:" + me, 0, 19)) { var nt = JSON.parse(raw); if (await db("HEXISTS", "r:" + nt.cid, nt.rid)) alive.push(nt); }
+      return out(200, { list: alive });
+    }
+    var ref = unpack(b.id), parent = (op === "reply" || op === "report" || op === "delReply") ? await json("HGET", "c:" + ref[0], ref[1]) : null;
+    var rk = parent ? "r:" + pack(ref[0], ref[1]) : "";
+    if (op === "post" || op === "reply") {
+      var av = /^[\w:]{1,40}$/.test(String(b.avatar || "")) ? String(b.avatar || "") : "";
+      var photo = /^data:image\/jpeg;base64,[A-Za-z0-9+\/=]{20,160000}$/.test(String(b.photo)) ? b.photo : "";
+      await db("SET", "p:" + me, JSON.stringify({ avatar: av, photo: photo }));
+    }
+    if (op === "reply") {
+      var rt = clean(b.body).slice(0, 300);
+      if (!parent || parent.hidden) return out(404, { error: "Commentaire introuvable" });
+      if (rt.length < 2 || PUB.test(rt)) return out(400, { error: "Réponse vide ou publicitaire" });
+      var have = await replies(pack(ref[0], ref[1]));
+      if (have.length >= 50 || have.filter(function (q) { return q.user === me; }).length >= 5) return out(429, { error: "Limite de réponses atteinte" });
+      var rid = Date.now().toString(36) + crypto.randomBytes(4).toString("hex");
+      await db("HSET", rk, rid, JSON.stringify({ rid: rid, user: me, pseudo: pseudo, body: rt, at: new Date().toISOString(), reports: [] }));
+      if (parent.user !== me) {   /* cloche de l'auteur du commentaire */
+        await db("LPUSH", "n:" + parent.user, JSON.stringify({ rid: rid, cid: pack(ref[0], ref[1]), sid: parent.show, name: parent.name, from: pseudo, text: rt.slice(0, 120), at: Date.now() }));
+        await db("LTRIM", "n:" + parent.user, 0, 29);
+      }
+    }
+    if (parent && (op === "delReply" || (op === "report" && b.rid))) {
+      var q = await json("HGET", rk, String(b.rid));
+      if (q && op === "delReply" && q.user === me) await db("HDEL", rk, q.rid);
+      if (q && op === "report" && q.reports.indexOf(me) < 0) { q.reports.push(me); await db("HSET", rk, q.rid, JSON.stringify(q)); }
+    }
+    if (op === "post") {
+      var text = clean(b.body).slice(0, 600);
+      if (text.length < 2) return out(400, { error: "Commentaire vide (les liens sont retirés)" });
+      if (PUB.test(text)) return out(400, { error: "La publicité n'est pas autorisée" });
+      /* un champ par compte = un seul commentaire par fiche */
+      var old = await json("HGET", "c:" + show, me) || { hidden: false, reports: [], at: new Date().toISOString() };
+      Object.assign(old, { show: show, name: String(b.name || "").slice(0, 120), user: me, pseudo: pseudo, body: text });
+      await db("HSET", "c:" + show, me, JSON.stringify(old));
+      await db("ZADD", "cidx", Date.parse(old.at), pack(show, me));
+    }
+    if (op === "del") await drop(show, me);
+    if (op === "vote") {
+      if (b.v === 1 || b.v === -1) { await db("HSET", "v:" + show, me, b.v); await db("SADD", "uv:" + me, show); }
+      else await db("HDEL", "v:" + show, me);
+    }
+    if (op === "report" && !b.rid) {
+      var w = unpack(b.id), r = await json("HGET", "c:" + w[0], w[1]);
+      if (r && r.reports.indexOf(me) < 0) { r.reports.push(me); if (r.reports.length >= 3) r.hidden = true; await db("HSET", "c:" + w[0], w[1], JSON.stringify(r)); }
+    }
+    var cm = (await db("HVALS", "c:" + show)).map(function (v) { return JSON.parse(v); }).sort(function (p, q) { return p.at < q.at ? 1 : -1; });
+    var votes = (await db("HVALS", "v:" + show)).map(Number);
+    var shown = cm.filter(function (c) { return !c.hidden || c.user === me; }).slice(0, 100);
+    for (var c2 of shown) c2.replies = (await replies(pack(c2.show, c2.user))).filter(function (q) { return q.reports.length < 3 || q.user === me; });
+    var who = await people([].concat.apply([], shown.map(function (c) { return [c.user].concat(c.replies.map(function (q) { return q.user; })); })));
+    function face(x) { return { pseudo: x.pseudo, avatar: (who[x.user] || {}).avatar || "", photo: (who[x.user] || {}).photo || "", body: x.body, at: x.at, mine: x.user === me }; }
+    return out(200, {
+      up: votes.filter(function (v) { return v === 1; }).length, down: votes.filter(function (v) { return v === -1; }).length,
+      vote: me ? +(await db("HGET", "v:" + show, me) || 0) : 0,
+      list: shown.map(function (c) { return Object.assign(face(c), { id: pack(c.show, c.user), replies: c.replies.map(function (q) { return Object.assign(face(q), { rid: q.rid }); }) }); })
     });
-    watch.observe(root, { attributes: true, attributeFilter: ["class"] });
-  }
-  function back() {
-    var to = sessionStorage.getItem(BACK); if (!to || !prof()) return;
-    sessionStorage.removeItem(BACK);
-    if (to === location.pathname) location.reload(); else location.replace(to);
-  }
-  if (sessionStorage.getItem(BACK) && prof()) setTimeout(back, 900);
-
-  /* ---- Cloche : réponses à mes commentaires ---- */
-  var asked = 0;
-  async function bell() {
-    var p = prof(); if (!p || document.hidden || Date.now() - asked < 60000) return;
-    asked = Date.now();
-    try {
-      var j = await api({ op: "notifs" }), k = "dbm.avis.seen." + p.id;
-      var seen = JSON.parse(localStorage.getItem(k) || "[]");
-      var add = j.list.filter(function (n) { return seen.indexOf(n.rid) < 0; });
-      if (!add.length) return;
-      var items = nArr(NITEMKEY);
-      add.forEach(function (n) { items.unshift({ id: "rp:" + n.rid, kind: "reply", sid: n.sid, cid: n.cid, name: n.name, from: n.from, text: n.text, at: n.at, read: false }); seen.push(n.rid); });
-      nSave(NITEMKEY, items.sort(function (a, b) { return b.at - a.at; }).slice(0, 60));
-      localStorage.setItem(k, JSON.stringify(seen.slice(-100)));
-      notifPaint();
-    } catch (e) {}
-  }
-  var ni = nItemHTML;
-  nItemHTML = function (x) {
-    var n = x.n; if (!n || n.kind !== "reply") return ni.apply(this, arguments);
-    return '<div class="nitem lk' + (x.read ? "" : " unread") + '"><span class="ni">' + ic("reply") + '</span><span class="nt"><b>' + esc(n.from) + ' t\'a répondu</b><p>' + esc(n.text) + '</p><small>' + esc(nAgo(n.at)) + ' · ' + esc(n.name) + '</small></span>' +
-      '<button type="button" class="nx" data-nrm="' + esc(x.id) + '" aria-label="Supprimer la notification">' + nsvg("x") + '</button>' +
-      '<a class="nstretch" href="/serie/' + esc(n.sid) + '" data-nopen="' + esc(x.id) + '" data-avgo="' + esc(n.cid) + '" aria-label="Voir la réponse"></a></div>';
-  };
-  document.addEventListener("click", function (e) {
-    var a = e.target.closest && e.target.closest("[data-avgo]"); if (a) sessionStorage.setItem("dbm.avis.go", a.dataset.avgo);
-  }, true);
-  function goReply() {
-    var c = sessionStorage.getItem("dbm.avis.go"); if (!c || !data) return;
-    var i = data.list.map(function (x) { return x.id; }).indexOf(c); if (i < 0) return;
-    sessionStorage.removeItem("dbm.avis.go");
-    if (i >= limit) { limit = i + 1; draw(); }
-    setTimeout(function () { var n = document.querySelector('#av [data-c="' + c + '"]'); if (n) { n.classList.add("av-new"); n.scrollIntoView({ behavior: "smooth", block: "center" }); } }, 500);
-  }
-  setTimeout(bell, 1500); setInterval(bell, 180000);
-  document.addEventListener("visibilitychange", bell);
-
-  document.addEventListener("click", async function (e) {
-    var t = e.target.closest && e.target.closest("[data-av]"); if (!t) return;
-    var a = t.dataset.av, id = t.dataset.id, val = function (s) { var n = document.querySelector(s); return n ? n.value : ""; };
-    if (a === "modin") { mod = val("#av-m"); try { sessionStorage.setItem("dbm.mod", mod); } catch (x) {} return modLoad(); }
-    if (a === "avtab") { modView = t.dataset.v; return modLoad(); }
-    if (/^mod/.test(a)) { /* 2 clics pour supprimer ou bannir */
-      if (a !== "modShow" && !t.dataset.sure) { t.dataset.sure = 1; t.textContent = "Confirmer ?"; return; }
-      return modLoad(a, id, t.dataset.rid);
-    }
-    if (a === "profil" || (!prof() && /^(vote|answer|report)$/.test(a))) return openProfile();
-    if (a === "goto") return document.getElementById("av").scrollIntoView({ behavior: "smooth" });
-    if (a === "plus") { from = limit; limit += 7; return draw(); }
-    if (a === "edit") { editing = true; return draw(); }
-    if (a === "answer") { var o = document.querySelector(".av-rep"); if (o) o.value = ""; replyTo = replyTo === id ? "" : id; return draw(); }
-    t.disabled = true;
-    try {
-      var h = document.querySelector(".detail h1"), v = +t.dataset.v;
-      data = await api({ op: a, show: sid, id: id, name: h ? h.textContent.trim() : "", rid: t.dataset.rid, body: val(a === "reply" ? ".av-rep" : ".av-main"), v: data.vote === v ? 0 : v });
-      if (a === "post" || a === "del" || a === "reply") { document.querySelectorAll(a === "reply" ? ".av-rep" : ".av-main").forEach(function (n) { n.remove(); }); if (a === "reply") replyTo = ""; else editing = false; }
-      draw();
-      var fx = a === "vote" ? data.vote === v && document.querySelector('#av-v [data-v="' + v + '"]') : a === "post" ? data.list.filter(function (c) { return c.mine; }).length && document.querySelector('#av [data-c="' + data.list.filter(function (c) { return c.mine; })[0].id + '"]') : a === "reply" ? Array.from(document.querySelectorAll('#av [data-c="' + id + '"] .av-r')).pop() : null;
-      if (fx) fx.classList.add(a === "vote" ? "av-pop" : "av-new");
-      if (a === "report") toast("Merci, c'est signalé");
-    } catch (x) { toast(x.message); }
-    t.disabled = false;
-  });
-
-  /* Épisodes : plus de badge « Diffusé » ; pas encore sorti (et sans lien) = grisé et inaccessible */
-  var ec = epCardHtml;
-  epCardHtml = function (s, i, ep) {
-    var h = ec.apply(this, arguments).replace('<span class="bdg air">Diffusé</span>', "").replace("À suivre", "En cours");
-    /* sans lien, et sans date ou date future = Bientôt */
-    if (!(ep.sources || []).length && (!ep.air_date || ep.air_date > new Date().toISOString().slice(0, 10))) {
-      h = h.replace('<article class="epc', '<article inert class="epc soon');
-      if (!ep.air_date) h = h.replace('En cours</span>', 'En cours</span><span class="bdg air">Bientôt</span>');
-    }
-    return h;
-  };
-  var vs = viewSerie; viewSerie = function (id) { var r = vs.apply(this, arguments); mount(id); return r; };
-  var tl = panTabList; panTabList = function () { var l = tl(); l.push(["mod", "Modération", "key", 0]); return l; };
-  var pb = panBody; panBody = function (t) { return t === "mod" ? '<div id="av-mod" class="av"></div>' : pb(t); };
-  var pa = panAfter; panAfter = function () { pa(); modLoad(); };
-  var m = curPath().match(/^\/serie\/([^\/]+)/);
-  if (m) { if (document.querySelector("#app .detail")) viewSerie(decodeURIComponent(m[1])); } else if (curPath() === "/panel" && document.getElementById("panroot")) viewPanel();
-})();
+  } catch (e) { console.error(e); return out(500, { error: "Erreur serveur" }); }
+};
