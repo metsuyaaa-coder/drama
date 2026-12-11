@@ -7448,10 +7448,10 @@ function mergeSeasons(oldS, newS, keepOv) {
   out.sort(function (a, b) { return a.number - b.number; });
   return out;
 }
-function mergeFresh(old, fr, keepAll, keepOv) {
+function mergeFresh(old, fr, keepAll, keepOv, keepBd) {
   var out = Object.assign({}, old);
   var keepPoster = keepAll ? !!old.poster : customPoster(old);
-  Object.keys(fr.fields).forEach(function (k) { if (keepPoster && (k === "poster" || k === "posterV")) return; if (keepOv && k === "overview" && filled(old.overview)) return; if (filled(fr.fields[k])) out[k] = fr.fields[k]; });
+  Object.keys(fr.fields).forEach(function (k) { if (keepPoster && (k === "poster" || k === "posterV")) return; if (keepOv && k === "overview" && filled(old.overview)) return; if (k === "backdrop" && filled(old.backdrop) && (keepBd || String(old.backdrop).indexOf(IMG) !== 0)) return; if (filled(fr.fields[k])) out[k] = fr.fields[k]; });
   if (fr.seasons) out.seasons = mergeSeasons(old.seasons || [], fr.seasons, keepOv);
   out.updatedAt = Date.now();
   return normalize(out);
@@ -7466,6 +7466,7 @@ function refreshAll() {
   if (!window.confirm("Mettre à jour " + todo.length + " fiche" + (todo.length > 1 ? "s" : "") + " depuis TMDB ?\n\nTitre, affiche, distribution, saisons et épisodes seront remplacés par les infos TMDB.\nTes sources, liens de téléchargement, langues et affiches modifiées à la main sont conservés.")) return;
   var keepAllPosters = window.confirm("Garder toutes les affiches actuelles ?\n\nOK : aucune affiche n'est touchée (recommandé si tu en as changé à la main).\nAnnuler : TMDB remplace les affiches, sauf celles que tu as modifiées à la main avec un lien hors TMDB.");
   var keepOverviews = !window.confirm("Remplacer aussi les synopsis ?\n\nOK : les synopsis (séries, films et épisodes) sont remplacés par ceux de TMDB.\nAnnuler : tes synopsis actuels sont gardés (un synopsis vide est quand même rempli).");
+  var keepBackdrops = window.confirm("Garder tous les fonds (backgrounds) actuels ?\n\nOK : aucun fond n'est touché (recommandé si tu en as changé à la main).\nAnnuler : TMDB remplace les fonds, sauf ceux que tu as modifiés à la main avec un lien hors TMDB (un fond vide est quand même rempli).");
   refreshingAll = true;
   var total = todo.length, i = 0, ok = 0, posters = 0, fails = [], aborted = "";
   var show = function (msg) {
@@ -7495,7 +7496,7 @@ function refreshAll() {
     show("Mise à jour " + i + " / " + total + " : " + s.name);
     tmdbFresh(s).then(function (fr) {
       var cur = byId(id), k = db.indexOf(cur);
-      if (k > -1) { db[k] = mergeFresh(cur, fr, keepAllPosters, keepOverviews); if (db[k].poster !== cur.poster) posters++; ok++; if (ok % 10 === 0) persist(); }
+      if (k > -1) { db[k] = mergeFresh(cur, fr, keepAllPosters, keepOverviews, keepBackdrops); if (db[k].poster !== cur.poster) posters++; ok++; if (ok % 10 === 0) persist(); }
     }).catch(function (e) {
       if (/401/.test(e.message)) { aborted = e.message; todo.length = 0; }
       else if (/404/.test(e.message)) fails.push(s.name + " (introuvable sur TMDB)");
