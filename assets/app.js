@@ -3453,7 +3453,7 @@ function epCardHtml(s, i, ep, k, seen, isNext) {
   var thumb = n ? '<button type="button" class="epimg" data-playep="' + key + '" aria-label="Lire l\'épisode ' + esc(ep.number) + '">' + img + '</button>' : '<div class="epimg off">' + img + "</div>";
   var ov = String(ep.overview || "").trim();
   return '<article class="epc' + (seen ? " seen" : "") + (isNext ? " next" : "") + '" style="--k:' + Math.min(k, 12) + '"><div class="epth">' + thumb +
-    (aired ? '<span class="bdg air ok" title="Diffusé" aria-label="Diffusé"><i></i></span>' : '<span class="bdg air soon">Bientôt</span>') + '</div>' +
+    (aired ? '' : '<span class="bdg air soon">Bientôt</span>') + '</div>' +
     '<b class="epti">' + esc(ep.number) + ". " + esc(ep.name || "Épisode " + ep.number) + (fresh ? " " + newBadge("Nouveau") : "") + "</b>" +
     '<div class="epmeta">' + meta.join("") + "</div>" +
     (ov ? '<div class="epov"><p>' + esc(ov) + "</p>" + (ov.length > 110 ? '<button type="button" class="epmore" data-epmore><span class="mo">Voir plus</span><span class="ml">Voir moins</span>' + EPI_CHEV + "</button>" : "") + "</div>" : "") +
