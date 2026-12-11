@@ -577,7 +577,7 @@ function refreshSeen(s) {
   var blocks = document.querySelectorAll("details.season"), nk = nextUp(s, seen);
   (s.seasons || []).forEach(function (se, i) {
     var d = blocks[i]; if (!d) return;
-    var rows = d.querySelectorAll(".ep"), cnt = 0, all = true, eps = se.episodes || [];
+    var rows = d.querySelectorAll(".epc"), cnt = 0, all = true, eps = se.episodes || [];
     eps.forEach(function (ep, k) {
       var on = !!seen[epKey(se, ep)];
       if (on) cnt++; else all = false;
@@ -3399,6 +3399,83 @@ document.addEventListener("click", function (e) {
 /* quitter la fiche pendant la lecture ferme le lecteur */
 window.addEventListener("popstate", function () { tvClose(); });
 
+/* Épisode venu de TMDB : vignette (still), durée et note en plus du titre, du résumé et de la date */
+function tmdbEp(e) {
+  var o = { number: e.episode_number, name: e.name, overview: e.overview || "", air_date: e.air_date || "", sources: [] };
+  if (e.still_path && /^\/[\w.-]+$/.test(e.still_path)) o.still = e.still_path;
+  if (+e.runtime > 0) o.runtime = +e.runtime;
+  if (+e.vote_average > 0) o.vote = Math.round(+e.vote_average * 10) / 10;
+  return o;
+}
+/* ===== Épisodes de la fiche : saison en menu déroulant, vue grille ou liste (PC et mobile) ===== */
+var EPVIEWKEY = "noir.epview";
+function epView() {
+  var v = ""; try { v = localStorage.getItem(EPVIEWKEY) || ""; } catch (e) {}
+  return v === "grid" || v === "list" ? v : (window.innerWidth <= 720 ? "list" : "grid");
+}
+function fmtDateShort(d) {
+  if (!d) return "";
+  try { var x = new Date(d + "T00:00:00"); return isNaN(x) ? d : x.toLocaleDateString("fr-FR", { day: "numeric", month: "short", year: "numeric" }); } catch (e) { return d; }
+}
+function epThumb(s, ep) {
+  if (ep.still && /^\/[\w.-]+$/.test(ep.still)) return "https://image.tmdb.org/t/p/w300" + ep.still;
+  var b = s.backdrop || s.poster || "";
+  return b ? String(b).replace(/\/t\/p\/(?:w\d+|original)\//, "/t/p/w500/") : "";
+}
+var EPI = function (d, w) { return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="' + (w || 2) + '" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + d + '</svg>'; };
+var EPI_GRID = EPI('<rect x="4" y="4" width="6.5" height="6.5" rx="1.2"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.2"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.2"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.2"/>');
+var EPI_LIST = EPI('<path d="M9 6h11M9 12h11M9 18h11"/><path d="M4 6h.01M4 12h.01M4 18h.01" stroke-width="3"/>');
+var EPI_EXP = EPI('<path d="m7 9 5-5 5 5"/><path d="m7 15 5 5 5-5"/>');
+var EPI_CHEV = EPI('<path d="m6 9 6 6 6-6"/>');
+function epBarHtml(s, si, multi) {
+  var pick = "";
+  if (multi) {
+    var cur = s.seasons[si], cn = (cur.episodes || []).length;
+    pick = '<div class="seasonpick"><button type="button" class="chip plattab seasontog" data-seasonopen="1" aria-expanded="false" aria-haspopup="listbox"><span class="sl">' + esc(cur.name || "Saison " + cur.number) + '</span><span class="cnt">' + cn + (cn > 1 ? " épisodes" : " épisode") + '</span><i class="caret" aria-hidden="true"></i></button><div class="platall seasonall" role="tablist">' +
+      s.seasons.map(function (se, i) {
+        var c = (se.episodes || []).length, nm = se.name || "Saison " + se.number;
+        return '<button type="button" class="chip' + (i === si ? " on" : "") + '" role="tab" aria-selected="' + (i === si ? "true" : "false") + '" data-seasontab="' + i + '" data-nm="' + esc(nm) + '" data-cnt="' + c + (c > 1 ? " épisodes" : " épisode") + '"><span>' + esc(nm) + '</span><small>' + c + '</small></button>';
+      }).join("") + '</div></div>';
+  }
+  var v = epView();
+  return '<div class="epbar">' + pick + '<div class="eptools" role="group" aria-label="Affichage des épisodes">' +
+    '<button type="button" class="ept' + (v === "grid" ? " on" : "") + '" data-epview="grid" aria-label="Grille" title="Grille">' + EPI_GRID + '</button>' +
+    '<button type="button" class="ept' + (v === "list" ? " on" : "") + '" data-epview="list" aria-label="Liste" title="Liste">' + EPI_LIST + '</button>' +
+    '<button type="button" class="ept" data-epexp aria-label="Tout déplier ou replier" title="Tout déplier / replier">' + EPI_EXP + '</button></div></div>';
+}
+function epCardHtml(s, i, ep, k, seen, isNext) {
+  var n = (ep.sources || []).length, fresh = !seen && isRecent(ep.air_date), today = new Date().toISOString().slice(0, 10);
+  var key = esc(s.id) + "|" + i + "|" + esc(ep.number), th = epThumb(s, ep);
+  var air = ep.air_date ? (ep.air_date <= today ? "Diffusé" : "Bientôt") : "";
+  var meta = [fmtRuntime(ep.runtime || s.eprt), fmtDateShort(ep.air_date), +ep.vote > 0 ? "★ " + (+ep.vote).toFixed(1).replace(".", ",") : ""].filter(Boolean).map(function (x) { return "<span>" + esc(x) + "</span>"; });
+  if (!n) meta.push('<span class="off">Sans source</span>'); else if (n > 1 && isHead()) meta.push("<span>" + n + " sources</span>");
+  var img = th ? '<img src="' + esc(th) + '" alt="" loading="lazy" decoding="async">' : '<span class="epno">' + esc(ep.number) + "</span>";
+  var thumb = n ? '<button type="button" class="epimg" data-playep="' + key + '" aria-label="Lire l\'épisode ' + esc(ep.number) + '">' + img + '<span class="epplay">' + PLAYICON + '</span></button>' : '<div class="epimg off">' + img + "</div>";
+  var ov = String(ep.overview || "").trim();
+  return '<article class="epc' + (seen ? " seen" : "") + (isNext ? " next" : "") + '" style="--k:' + Math.min(k, 12) + '"><div class="epth">' + thumb +
+    '<span class="bdg st">' + PLAYICON + 'À suivre</span>' + (air ? '<span class="bdg air">' + air + "</span>" : "") + '</div>' +
+    '<b class="epti">' + esc(ep.number) + ". " + esc(ep.name || "Épisode " + ep.number) + (fresh ? " " + newBadge("Nouveau") : "") + "</b>" +
+    '<div class="epmeta">' + meta.join("") + "</div>" +
+    (ov ? '<div class="epov"><p>' + esc(ov) + "</p>" + (ov.length > 110 ? '<button type="button" class="epmore" data-epmore><span class="mo">Voir plus</span><span class="ml">Voir moins</span>' + EPI_CHEV + "</button>" : "") + "</div>" : "") +
+    '<div class="act"><button type="button" class="seenbtn' + (seen ? " on" : "") + '" data-seen="' + key + '" aria-label="Marquer comme vu" title="Marquer comme vu">' + seenBtnInner(seen) + "</button>" +
+    (ov ? '<button type="button" class="epchev" data-epmore aria-label="Afficher le résumé">' + EPI_CHEV + "</button>" : "") + "</div>" +
+    (dlOpen() ? '<div class="dlact">' + ((ep.downloads || []).length ? dlLinks(ep.downloads, "Télécharger", "", true) : '<span class="off">Pas de lien</span>') + "</div>" : "") + "</article>";
+}
+document.addEventListener("click", function (e) {
+  var op = document.querySelector(".seasonpick.open");
+  if (op && !(e.target.closest && e.target.closest(".seasonpick"))) { op.classList.remove("open"); var tg0 = op.querySelector(".seasontog"); if (tg0) { tg0.classList.remove("open"); tg0.setAttribute("aria-expanded", "false"); } }
+  var t = e.target.closest ? e.target.closest("[data-epview],[data-epexp],[data-epmore]") : null; if (!t) return;
+  var root = document.getElementById("seasons"); if (!root) return;
+  if (t.dataset.epview) {
+    try { localStorage.setItem(EPVIEWKEY, t.dataset.epview); } catch (er) {}
+    root.classList.remove("v-grid", "v-list"); root.classList.add("v-" + t.dataset.epview);
+    root.querySelectorAll("[data-epview]").forEach(function (b) { b.classList.toggle("on", b === t); });
+  } else if (t.hasAttribute("data-epexp")) {
+    t.classList.toggle("on", root.classList.toggle("allopen"));
+  } else {
+    var c = t.closest(".epc"); if (c) { var o = c.classList.toggle("open"); var ch = c.querySelector(".epchev"); if (ch) ch.setAttribute("aria-expanded", o ? "true" : "false"); }
+  }
+});
 function viewSerie(id) {
   var s = byId(id);
   var app = $("#app");
@@ -3436,20 +3513,16 @@ function viewSerie(id) {
     s.seasons.forEach(function (se) { (se.episodes || []).forEach(function (ep) { allEps++; if (seenMap[epKey(se, ep)]) seenN++; if ((ep.sources || []).length) srcN++; if ((ep.downloads || []).length) dlN++; }); });
     var multi = s.seasons.length > 1, si = (seasonSel.id === String(s.id) && seasonSel.i < s.seasons.length) ? seasonSel.i : 0;
     seasonSel = { id: String(s.id), i: si };
-    html += '<div class="wrap seasons' + (dlMode ? ' dlmode' : '') + (multi ? ' multi' : '') + '" id="seasons"><div class="sehero"><div class="mltitle"><svg class="mllogo" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="m8 3 4 4 4-4"/><path class="sp" style="transform-origin:19px 3px" d="m19 .6.6 1.4 1.4.6-1.4.6-.6 1.4-.6-1.4L17 2.6l1.4-.6z"/></svg>' +
+    html += '<div class="wrap seasons v-' + epView() + (dlMode ? ' dlmode' : '') + (multi ? ' multi' : '') + '" id="seasons"><div class="sehero"><div class="mltitle"><svg class="mllogo" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="m8 3 4 4 4-4"/><path class="sp" style="transform-origin:19px 3px" d="m19 .6.6 1.4 1.4.6-1.4.6-.6 1.4-.6-1.4L17 2.6l1.4-.6z"/></svg>' +
       '<div><h2>Épisodes</h2><p class="note">' + allEps + (allEps > 1 ? ' épisodes' : ' épisode') + ' · ' + s.seasons.length + (s.seasons.length > 1 ? ' saisons' : ' saison') + (seenN ? ' · ' + seenN + ' vu' + (seenN > 1 ? 's' : '') : '') + '</p></div></div>' +
-      (showDl ? '<div class="mltabs two" role="tablist"><span class="mlind"></span><button type="button" class="mlt' + (dlMode ? '' : ' on') + '" role="tab" aria-selected="' + (dlMode ? 'false' : 'true') + '" data-dltab="watch">' + PLAYICON + '<b data-to="' + srcN + '">0</b><span class="l">Regarder</span></button><button type="button" class="mlt' + (dlMode ? ' on' : '') + '" role="tab" aria-selected="' + (dlMode ? 'true' : 'false') + '" data-dltab="dl">' + DLICON + '<b data-to="' + dlN + '">0</b><span class="l">Télécharger</span></button></div>' : '') + '</div>' + (multi ? '<div class="seasonpick"><button type="button" class="chip plattab seasontog" data-seasonopen="1" aria-expanded="false"><span class="sl">' + esc(s.seasons[si].name || "Saison " + s.seasons[si].number) + '</span><i class="caret" aria-hidden="true"></i></button><div class="platall seasonall" role="tablist">' + s.seasons.map(function (se, i) { return '<button type="button" class="chip' + (i === si ? ' on' : '') + '" role="tab" aria-selected="' + (i === si ? 'true' : 'false') + '" data-seasontab="' + i + '">' + esc(se.name || "Saison " + se.number) + '</button>'; }).join("") + '</div></div>' : '') + (dlAdmin() && !hasDl(s) ? '<p class="note dlonly">Aucun lien de téléchargement pour l\'instant. Ajoute-en avec « Modifier ».</p>' : '') + s.seasons.map(function (se, i) {
-      return '<details class="season' + (multi && i === si ? ' cur' : '') + '"' + ((multi ? i === si : i === 0) ? " open" : "") + '><summary' + (multi ? ' tabindex="-1"' : '') + '><span>' + esc(se.name || "Saison " + se.number) + '</span><span class="sm"><i>' + (se.episodes || []).length + ' ÉPISODES' + (seenCount(se) ? ' · ' + seenCount(se) + ' VUS' : '') + '</i></span></summary>' +
+      (showDl ? '<div class="mltabs two" role="tablist"><span class="mlind"></span><button type="button" class="mlt' + (dlMode ? '' : ' on') + '" role="tab" aria-selected="' + (dlMode ? 'false' : 'true') + '" data-dltab="watch">' + PLAYICON + '<b data-to="' + srcN + '">0</b><span class="l">Regarder</span></button><button type="button" class="mlt' + (dlMode ? ' on' : '') + '" role="tab" aria-selected="' + (dlMode ? 'true' : 'false') + '" data-dltab="dl">' + DLICON + '<b data-to="' + dlN + '">0</b><span class="l">Télécharger</span></button></div>' : '') + '</div>' + epBarHtml(s, si, multi) + (dlAdmin() && !hasDl(s) ? '<p class="note dlonly">Aucun lien de téléchargement pour l\'instant. Ajoute-en avec « Modifier ».</p>' : '') + s.seasons.map(function (se, i) {
+      var yr = ((se.episodes || []).map(function (e) { return e.air_date; }).filter(Boolean)[0] || "").slice(0, 4);
+      return '<details class="season' + (multi && i === si ? ' cur' : '') + '"' + ((multi ? i === si : i === 0) ? " open" : "") + '><summary' + (multi ? ' tabindex="-1"' : '') + '><span>' + esc(se.name || "Saison " + se.number) + (yr ? " · " + yr : "") + '</span><span class="sm"><i>' + (se.episodes || []).length + ' ÉPISODES' + (seenCount(se) ? ' · ' + seenCount(se) + ' VUS' : '') + '</i></span></summary>' +
         '<div class="sprog"><i style="width:' + Math.round(100 * seenCount(se) / Math.max(1, (se.episodes || []).length)) + '%"></i></div>' +
         '<div class="seasonbar"><button type="button" class="btn small ghost" data-seenseason="' + esc(s.id) + '|' + i + '">' + (seenCount(se) === (se.episodes || []).length && seenCount(se) ? "Tout marquer non vu" : "Tout marquer comme vu") + '</button></div>' +
         (dlOpen() ? dlStat(se) : '') +
         (dlOpen() && (se.downloads || []).length ? '<div class="dlbar"><span class="dlbl">' + DLICON + 'Pack saison</span>' + dlLinks(se.downloads, "Télécharger toute la saison", "", true) + '</div>' : '') +
-        (se.episodes || []).map(function (ep, k) {
-          var n = (ep.sources || []).length, seen = !!seenMap[epKey(se, ep)], fresh = !seen && isRecent(ep.air_date);
-          return '<div class="ep' + (seen ? " seen" : "") + (nextKey === i + "|" + k ? " next" : "") + '" style="--k:' + Math.min(k, 12) + '"><span class="n">' + String(ep.number).padStart(2, "0") + '</span><div><b>' + esc(ep.name || "Épisode " + ep.number) + (fresh ? " " + newBadge("Nouveau") : "") + '</b>' + (ep.air_date ? '<small class="d">' + esc(fmtDate(ep.air_date)) + '</small>' : '') + (ep.overview ? '<small>' + esc(ep.overview) + '</small>' : '') + '</div>' +
-            '<div class="act">' + (n ? '<button class="btn small eplay" data-playep="' + esc(s.id) + '|' + i + '|' + esc(ep.number) + '"><span class="pi">' + PLAYICON + '</span><span class="t">Lire</span></button>' + (n > 1 && isHead() ? '<span class="off">' + n + ' sources</span>' : '') : '<span class="off">Sans source</span>') + '<button type="button" class="btn small ghost seenbtn' + (seen ? " on" : "") + '" data-seen="' + esc(s.id) + '|' + i + '|' + esc(ep.number) + '">' + seenBtnInner(seen) + '</button></div>' +
-            (dlOpen() ? '<div class="dlact">' + ((ep.downloads || []).length ? dlLinks(ep.downloads, "Télécharger", "", true) : '<span class="off">Pas de lien</span>') + '</div>' : '') + '</div>';
-        }).join("") + '</details>';
+        '<div class="epgrid">' + (se.episodes || []).map(function (ep, k) { return epCardHtml(s, i, ep, k, !!seenMap[epKey(se, ep)], nextKey === i + "|" + k); }).join("") + '</div></details>';
     }).join("") + '</div>';
   }
   var sim = similarTo(s, 12);
@@ -4185,7 +4258,7 @@ function pickTv(id, old) {
         cast: ((t.credits && t.credits.cast) || []).slice(0, 12).map(function (c) { return { name: c.name, character: c.character, id: c.id }; }),
         eprt: epRuntime(t, full),
         seasons: seasons.map(function (s, i) {
-          return { number: s.season_number, name: s.name, episodes: (full[i].episodes || []).map(function (e) { return { number: e.episode_number, name: e.name, overview: e.overview || "", air_date: e.air_date || "", sources: [] }; }) };
+          return { number: s.season_number, name: s.name, episodes: (full[i].episodes || []).map(function (e) { return tmdbEp(e); }) };
         }),
         sources: [], addedAt: Date.now()
       });
@@ -6212,7 +6285,7 @@ document.addEventListener("click", function (e) {
     var sti = parseInt(t.dataset.seasontab, 10); seasonSel.i = sti;
     var spk = t.closest(".seasonpick");
     spk.querySelectorAll(".seasonall .chip").forEach(function (b, k) { b.classList.toggle("on", k === sti); b.setAttribute("aria-selected", k === sti ? "true" : "false"); });
-    var tg = spk.querySelector(".seasontog"); tg.querySelector(".sl").textContent = t.textContent; tg.classList.remove("open"); tg.setAttribute("aria-expanded", "false"); spk.classList.remove("open");
+    var tg = spk.querySelector(".seasontog"); tg.querySelector(".sl").textContent = t.dataset.nm || t.textContent; var cnE = tg.querySelector(".cnt"); if (cnE) cnE.textContent = t.dataset.cnt || ""; tg.classList.remove("open"); tg.setAttribute("aria-expanded", "false"); spk.classList.remove("open");
     document.querySelectorAll("details.season").forEach(function (d, k) { d.classList.toggle("cur", k === sti); d.open = k === sti; });
   }
   else if (t.dataset.platopen != null) { platOpen = !platOpen; if (rerender) rerender(); }
@@ -7345,7 +7418,7 @@ function tmdbFresh(s) {
       return {
         fields: f,
         seasons: seasons.map(function (x, i) {
-          return { number: x.season_number, name: x.name, episodes: (full[i].episodes || []).map(function (e) { return { number: e.episode_number, name: e.name, overview: e.overview || "", air_date: e.air_date || "", sources: [] }; }) };
+          return { number: x.season_number, name: x.name, episodes: (full[i].episodes || []).map(function (e) { return tmdbEp(e); }) };
         })
       };
     });
@@ -7360,7 +7433,7 @@ function mergeSeasons(oldS, newS, keepOv) {
     else {
       eps = ns.episodes.map(function (ne) {
         var oe = oeps.filter(function (x) { return x.number === ne.number; })[0];
-        return oe ? Object.assign({}, oe, { name: ne.name || oe.name, overview: keepOv ? (oe.overview || ne.overview || "") : (ne.overview || oe.overview || ""), air_date: ne.air_date || oe.air_date || "" }) : ne;
+        return oe ? Object.assign({}, oe, { name: ne.name || oe.name, overview: keepOv ? (oe.overview || ne.overview || "") : (ne.overview || oe.overview || ""), air_date: ne.air_date || oe.air_date || "", still: ne.still || oe.still, runtime: ne.runtime || oe.runtime, vote: ne.vote || oe.vote }) : ne;
       });
       oeps.forEach(function (oe) {
         if (hasContent(oe) && !ns.episodes.some(function (ne) { return ne.number === oe.number; })) eps.push(oe);
