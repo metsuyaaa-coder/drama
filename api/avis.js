@@ -71,13 +71,13 @@ module.exports = async function (req, res) {
       }
       var all = [];
       for (var i of await db("ZRANGE", "cidx", 0, 199, "REV")) { var y = unpack(i), z = await json("HGET", "c:" + y[0], y[1]); if (z) all.push(Object.assign(view(z), { replies: (await replies(i)).map(function (q) { return { rid: q.rid, body: q.body, pseudo: q.pseudo, reports: q.reports.length }; }) })); }
-      /* fiches avec plus d'un like */
+      /* fiches avec au moins 1 like */
       var keys = [], cur = "0";
       do { var sc = await db("SCAN", cur, "MATCH", "v:*", "COUNT", 500); cur = sc[0]; keys = keys.concat(sc[1]); } while (cur !== "0" && keys.length < 2000);
       var likes = [];
       if (keys.length) (await pipe(keys.map(function (k) { return ["HVALS", k]; }))).forEach(function (vals, n) {
         var v = vals.map(Number), up = v.filter(function (x) { return x === 1; }).length;
-        if (up > 1) likes.push({ show_id: keys[n].slice(2), up: up, down: v.length - up });
+        if (up > 0) likes.push({ show_id: keys[n].slice(2), up: up, down: v.length - up });
       });
       likes.sort(function (a, b) { return b.up - a.up; });
       return out(200, { list: all, likes: likes.slice(0, 100) });
