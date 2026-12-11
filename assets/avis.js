@@ -97,7 +97,7 @@
     var row = app.querySelector(".detail .row");
     if (row && !document.getElementById("av-v")) row.insertAdjacentHTML("afterend", '<div id="av-v" class="av-row" style="margin-top:12px"></div>');
     sid = String(id); data = null; editing = false; replyTo = ""; limit = 7;
-    try { var d = await api({ op: "list", show: sid }); if (sid === String(id)) { data = d; draw(); } } catch (e) { el.innerHTML = ""; }
+    try { var d = await api({ op: "list", show: sid }); if (sid === String(id)) { data = d; draw(); goReply(); } } catch (e) { el.innerHTML = ""; }
   }
 
   /* ---- Modération ---- */
@@ -132,6 +132,43 @@
     if (to === location.pathname) location.reload(); else location.replace(to);
   }
   if (sessionStorage.getItem(BACK) && prof()) setTimeout(back, 900);
+
+  /* ---- Cloche : réponses à mes commentaires ---- */
+  var asked = 0;
+  async function bell() {
+    var p = prof(); if (!p || document.hidden || Date.now() - asked < 60000) return;
+    asked = Date.now();
+    try {
+      var j = await api({ op: "notifs" }), k = "dbm.avis.seen." + p.id;
+      var seen = JSON.parse(localStorage.getItem(k) || "[]");
+      var add = j.list.filter(function (n) { return seen.indexOf(n.rid) < 0; });
+      if (!add.length) return;
+      var items = nArr(NITEMKEY);
+      add.forEach(function (n) { items.unshift({ id: "rp:" + n.rid, kind: "reply", sid: n.sid, cid: n.cid, name: n.name, from: n.from, text: n.text, at: n.at, read: false }); seen.push(n.rid); });
+      nSave(NITEMKEY, items.sort(function (a, b) { return b.at - a.at; }).slice(0, 60));
+      localStorage.setItem(k, JSON.stringify(seen.slice(-100)));
+      notifPaint();
+    } catch (e) {}
+  }
+  var ni = nItemHTML;
+  nItemHTML = function (x) {
+    var n = x.n; if (!n || n.kind !== "reply") return ni.apply(this, arguments);
+    return '<div class="nitem lk' + (x.read ? "" : " unread") + '"><span class="ni">' + ic("reply") + '</span><span class="nt"><b>' + esc(n.from) + ' t\'a répondu</b><p>' + esc(n.text) + '</p><small>' + esc(nAgo(n.at)) + ' · ' + esc(n.name) + '</small></span>' +
+      '<button type="button" class="nx" data-nrm="' + esc(x.id) + '" aria-label="Supprimer la notification">' + nsvg("x") + '</button>' +
+      '<a class="nstretch" href="/serie/' + esc(n.sid) + '" data-nopen="' + esc(x.id) + '" data-avgo="' + esc(n.cid) + '" aria-label="Voir la réponse"></a></div>';
+  };
+  document.addEventListener("click", function (e) {
+    var a = e.target.closest && e.target.closest("[data-avgo]"); if (a) sessionStorage.setItem("dbm.avis.go", a.dataset.avgo);
+  }, true);
+  function goReply() {
+    var c = sessionStorage.getItem("dbm.avis.go"); if (!c || !data) return;
+    var i = data.list.map(function (x) { return x.id; }).indexOf(c); if (i < 0) return;
+    sessionStorage.removeItem("dbm.avis.go");
+    if (i >= limit) { limit = i + 1; draw(); }
+    setTimeout(function () { var n = document.querySelector('#av [data-c="' + c + '"]'); if (n) { n.classList.add("av-new"); n.scrollIntoView({ behavior: "smooth", block: "center" }); } }, 500);
+  }
+  setTimeout(bell, 1500); setInterval(bell, 180000);
+  document.addEventListener("visibilitychange", bell);
 
   document.addEventListener("click", async function (e) {
     var t = e.target.closest && e.target.closest("[data-av]"); if (!t) return;
