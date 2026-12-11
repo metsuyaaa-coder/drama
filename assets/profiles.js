@@ -453,6 +453,6 @@ function init() {
   else try { sessionStorage.setItem(SESS, "1"); } catch (e) {}
   startSync();
 }
-window.PF = { open: open, current: cur, list: metas, refresh: function () { paintBtn(); if (scr && mode === "choose") render(); } };
+window.PF = { html: avHTML, open: open, current: cur, list: metas, refresh: function () { paintBtn(); if (scr && mode === "choose") render(); } };
 if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init); else init();
 })();
