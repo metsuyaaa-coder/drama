@@ -85,7 +85,7 @@ function blHashes() {
   (CONFIG.BL_UPLOADERS || []).forEach(function (a) { if (a && a.hash) l.push(a.hash); });
   return l;
 }
-function isBlOnly(h) { return !!h && blHashes().indexOf(h) > -1 && adminHashes().indexOf(h) < 0 && h !== CONFIG.HEAD_HASH; }
+function isBlOnly(h) { return !!h && blHashes().indexOf(h) > -1 && adminHashes().indexOf(h) < 0 && h !== HEAD_SENT; }
 
 /* ===== Données ===== */
 function readJSON(k, fallback) { try { var v = JSON.parse(localStorage.getItem(k)); return v == null ? fallback : v; } catch (e) { return fallback; } }
@@ -144,13 +144,18 @@ function pfWhitelist() {
   });
   return out;
 }
+/* Head admin : plus de mot de passe. Le profil dont l'ID est dans CONFIG.HEAD_ID est Head admin (il entre en ouvrant /headadmin). */
+var HEAD_SENT = "head-profil";
+function headIdOk() { return !!CONFIG.HEAD_ID && pfIds(pfCurrent()).map(pfCleanId).indexOf(pfCleanId(CONFIG.HEAD_ID)) > -1; }
+function pfIsHead(p) { return !!CONFIG.HEAD_ID && pfIds(p).map(pfCleanId).indexOf(pfCleanId(CONFIG.HEAD_ID)) > -1; }
 function pfRole(h) {
-  if (CONFIG.HEAD_HASH && h === CONFIG.HEAD_HASH) return "head";
+  if (h === HEAD_SENT) return "head";
   if (isBlOnly(h)) return "bl";
   return "admin";
 }
 /* role : "head" | "admin" | "bl" | "" (= le profil est-il dans la liste, quel que soit le rôle ?) */
 function pfAllowed(role) {
+  if (headIdOk()) return true;   /* le profil Head admin passe toujours */
   var wl = pfWhitelist();
   if (!wl.length) return true;   /* liste vide : aucune restriction */
   var ids = pfIds(pfCurrent()).map(pfCleanId);
@@ -158,8 +163,9 @@ function pfAllowed(role) {
   if (!e) return false;
   return !role || !e.roles || !e.roles.length || e.roles.indexOf(role) > -1;
 }
-function pfLockedHtml() {
+function pfLockedHtml(head) {
   var p = pfCurrent();
+  if (head) return '<div class="wrap"><div class="authbox"><h1>Accès réservé</h1><p class="lead">Cette page est réservée au profil Head admin.</p><div class="row"><a class="btn" href="/">Retour</a></div></div></div>';
   return '<div class="wrap"><div class="authbox"><h1>Accès réservé</h1><p class="lead">Seuls certains profils peuvent se connecter ici.' +
     (p ? ' Ton ID de profil est <b class="pfid-code">' + esc(pfMainId(p)) + '</b> : envoie-le au Head admin pour qu\'il t\'ajoute à la liste.' : ' Choisis d\'abord un profil (bouton profil en haut), puis envoie son ID au Head admin.') +
     '</p><div class="row"><a class="btn" href="/">Retour</a></div></div></div>';
@@ -171,14 +177,14 @@ var ADMIN_ID = (function () {
   if (typeof v !== "string" || !v) return "";
   if (!pfAllowed(pfRole(v))) return "";   /* profil hors liste blanche : pas d'accès (la session reste mémorisée pour les profils autorisés) */
   if (adminHashes().indexOf(v) > -1) return v;
-  if (CONFIG.HEAD_HASH && v === CONFIG.HEAD_HASH) return v;
+  if (v === HEAD_SENT) return headIdOk() ? v : "";   /* Head admin par ID de profil */
   if (blHashes().indexOf(v) > -1) return v;
   return "";
 })();
 var BLUP = !!ADMIN_ID && isBlOnly(ADMIN_ID);   /* uploadeur BL : pas admin, mais il enregistre et publie des fiches BL */
 var ADMIN = !!ADMIN_ID && !BLUP;
 var EDITOR = !!ADMIN_ID;                       /* admin ou uploadeur BL : garde une copie locale du catalogue et publie */
-function isHead() { return ADMIN && !!CONFIG.HEAD_HASH && ADMIN_ID === CONFIG.HEAD_HASH; }
+function isHead() { return ADMIN && ADMIN_ID === HEAD_SENT && headIdOk(); }
 function myId() { return isHead() ? "head" : String(ADMIN_ID).slice(0, 10); }
 var db = EDITOR ? readJSON(STORE, []).map(normalize) : [];
 
@@ -1577,7 +1583,7 @@ function stProfilId() {
   var rows = ps.map(function (p) {
     var id = pfMainId(p), on = !!cur && cur.id === p.id;
     var listed = wl.length ? pfIds(p).map(pfCleanId).some(function (x) { return wl.some(function (w) { return w.id === x; }); }) : null;
-    var sub = (p.cloud && p.cloud.id ? "Même ID sur tous tes appareils" : "ID propre à cet appareil (pas de sauvegarde en ligne)") + (listed === null ? "" : listed ? " · dans la liste blanche" : " · pas dans la liste blanche");
+    var sub = (pfIsHead(p) ? "Head admin · " : "") + (p.cloud && p.cloud.id ? "Même ID sur tous tes appareils" : "ID propre à cet appareil (pas de sauvegarde en ligne)") + (listed === null ? "" : listed ? " · dans la liste blanche" : " · pas dans la liste blanche");
     return '<div class="pfid-row"><div class="pfid-who"><b>' + esc(p.name) + (on ? ' <span class="pfid-tag">actif</span>' : '') + '</b><small>' + esc(sub) + '</small></div>' +
       '<code class="pfid-code">' + esc(id) + '</code><button type="button" class="btn ghost small" data-pfcopy="' + esc(id) + '">Copier</button></div>';
   }).join("");
@@ -4037,22 +4043,15 @@ function adminsLine(list) {
 }
 function viewHead() {
   var app = $("#app");
-  if (!CONFIG.HEAD_HASH) {
-    app.innerHTML = '<div class="wrap"><form class="authbox" id="headsetup"><h1>Head admin</h1>' +
-      '<p class="lead">Le Head admin n\'est pas encore créé. Choisis son mot de passe : tu recevras une ligne à coller dans assets/config.js (CONFIG, à la place de HEAD_HASH), puis tu remets le fichier en ligne.</p>' +
-      '<label class="f"><span>Mot de passe (8 caractères minimum)</span><input type="password" id="hp1" autocomplete="new-password"></label>' +
-      '<label class="f"><span>Confirmer</span><input type="password" id="hp2" autocomplete="new-password"></label><p class="note" id="autherr"></p>' +
-      '<div class="row"><button class="btn" type="submit">Créer</button><a class="btn ghost" href="/">Retour</a></div></form></div>';
+  if (!CONFIG.HEAD_ID) {
+    var p0 = pfCurrent();
+    app.innerHTML = '<div class="wrap"><div class="authbox"><h1>Head admin</h1><p class="lead">Le Head admin n\'est pas encore défini. ' +
+      (p0 ? 'Colle cette ligne dans assets/config.js (dans CONFIG, à la place de la ligne HEAD_ID), puis remets le fichier en ligne. Ensuite reviens ici avec ce profil.' : 'Choisis d\'abord ton profil (bouton profil en haut), puis reviens ici pour récupérer ton ID.') + '</p>' +
+      (p0 ? '<pre class="code" id="hashline">HEAD_ID: "' + esc(pfMainId(p0)) + '",</pre><div class="row"><button class="btn ghost" type="button" id="copyhash">Copier la ligne</button><a class="btn" href="/">Continuer</a></div>' : '<div class="row"><a class="btn" href="/">Retour</a></div>') + '</div></div>';
     return;
   }
-  if (!headOk() && !pfAllowed("head")) { app.innerHTML = pfLockedHtml(); return; }   /* liste blanche */
-  if (!headOk()) {
-    app.innerHTML = '<div class="wrap"><form class="authbox" id="headlogin"><h1>Head admin</h1><p class="lead">Accès réservé : gestion des admins.</p>' +
-      '<label class="f"><span>Mot de passe Head admin</span><input type="password" id="hpw" autocomplete="current-password"></label><p class="note" id="autherr"></p>' +
-      '<div class="row"><button class="btn" type="submit">Entrer</button><a class="btn ghost" href="/">Retour</a></div></form></div>';
-    var f = $("#hpw"); if (f) f.focus();
-    return;
-  }
+  if (!headIdOk()) { app.innerHTML = pfLockedHtml(true); return; }   /* seul le profil Head admin entre ici */
+  if (!headOk()) { loginAdmin(true, HEAD_SENT); headDraft = configAdmins(); blDraft = configBlUp(); toast("Head admin : toutes les permissions"); }
   if (!headDraft) headDraft = configAdmins();
   if (!blDraft) blDraft = configBlUp();
   var chA = JSON.stringify(headDraft) !== JSON.stringify(configAdmins());
@@ -4085,22 +4084,7 @@ function viewHead() {
 }
 document.addEventListener("submit", function (e) {
   var id = e.target.id;
-  if (id === "headsetup") {
-    e.preventDefault();
-    var p1 = $("#hp1").value, p2 = $("#hp2").value;
-    if (CONFIG.HEAD_HASH) return;
-    if (p1.length < 8) { authError(e.target, "8 caractères minimum"); return; }
-    if (p1 !== p2) { authError(e.target, "Les deux mots de passe sont différents"); return; }
-    $("#app").innerHTML = '<div class="wrap"><div class="authbox"><h1>C\'est noté</h1><p class="lead">Colle cette ligne dans assets/config.js, dans CONFIG (à la place de la ligne HEAD_HASH), puis remets le fichier en ligne. Ensuite connecte-toi ici avec ce mot de passe.</p>' +
-      '<pre class="code" id="hashline">HEAD_HASH: "' + esc(pwHash("head:" + p1)) + '",</pre>' +
-      '<div class="row"><button class="btn ghost" type="button" id="copyhash">Copier la ligne</button><a class="btn" href="/">Continuer</a></div></div></div>';
-  } else if (id === "headlogin") {
-    e.preventDefault();
-    var h = pwHash("head:" + $("#hpw").value);
-    if (!pfAllowed("head")) { $("#hpw").value = ""; authError(e.target, "Ton profil n'a pas accès à ce compte."); return; }   /* liste blanche */
-    if (CONFIG.HEAD_HASH && h === CONFIG.HEAD_HASH) { loginAdmin(true, h); headDraft = configAdmins(); blDraft = configBlUp(); viewHead(); toast("Head admin : toutes les permissions"); }
-    else { $("#hpw").value = ""; authError(e.target, "Mot de passe incorrect"); }
-  } else if (id === "headadd") {
+  if (id === "headadd") {
     e.preventDefault();
     if (!headOk()) return;
     var nm = cleanName($("#an").value), pw = $("#ap").value;
@@ -6490,7 +6474,6 @@ document.addEventListener("submit", function (e) {
     var pwv = $("#pw").value;
     var ph = pwHash(pwv), hit = "", unlock = false;
     if (adminHashes().indexOf(ph) > -1) { hit = ph; unlock = true; }
-    else if (CONFIG.HEAD_HASH && pwHash("head:" + pwv) === CONFIG.HEAD_HASH) { hit = CONFIG.HEAD_HASH; unlock = true; }
     else if (blHashes().indexOf(ph) > -1) hit = ph;   /* uploadeur BL */
     if (!hit) { $("#pw").value = ""; authError(e.target, "Mot de passe incorrect"); return; }
     if (!pfAllowed(pfRole(hit))) { $("#pw").value = ""; authError(e.target, "Ton profil n'a pas accès à ce compte."); return; }   /* liste blanche */
