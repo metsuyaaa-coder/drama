@@ -8,7 +8,7 @@ var CONFIG = {
   HEAD_ID: "",   /* ID du profil Head admin : ouvre /headadmin avec ton profil, copie la ligne HEAD_ID qu'il affiche et colle-la ici */
   TOKEN_ENC: "",   /* jeton TMDB chiffré avec ton mot de passe : se débloque tout seul à la connexion admin */
   GITHUB_REPO: "metsuyaaa-coder/drama", /* ex. "pseudo/depot" : si rempli, les visiteurs lisent catalog.json directement sur GitHub (mise à jour en direct) */
-  GITHUB_TOKEN: "",   /* jeton GitHub pour publier : ATTENTION, ce fichier est public, quiconque le lit peut modifier ton dépôt */
+  GITHUB_TOKEN: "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",   /* jeton GitHub pour publier : ATTENTION, ce fichier est public, quiconque le lit peut modifier ton dépôt */
   GITHUB_BRANCH: "main",
   GITHUB_PATH: "catalog.json",
   LANG: "fr-FR",
