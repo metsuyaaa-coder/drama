@@ -27,7 +27,8 @@
     ".av-f,.av-r{display:flex;gap:12px;align-items:flex-start}.av-bd{flex:1;min-width:0}.av-hd{display:flex;flex-wrap:wrap;gap:8px;align-items:baseline}.av-act{display:flex;flex-wrap:wrap;gap:16px}.av-act .av-b{background:none;border:0;padding:2px 0;font-size:12px;color:var(--dim)}.av-act .av-b:hover{color:var(--fg)}.av-act svg{width:15px;height:15px}",
     ".av-adm{background:#e5252a;color:#fff;border-radius:0;padding:2px 6px;font:800 11px/1.3 var(--body);letter-spacing:.06em;align-self:center}",
     ".av-u{background:none;border:0;padding:0;color:inherit;font:inherit;cursor:pointer;flex:none}.av-hd .av-u:hover{text-decoration:underline}",
-    ".av-pf{display:block}.av-user{padding-bottom:40px}.av-title .av-pf{width:76px;height:76px;border-radius:14px}.av-title .av-pf img,.av-title .av-pf svg{display:block;width:100%;height:100%;object-fit:cover}.av-title .av-adm{vertical-align:middle}.av-user .mlgrid{margin-top:24px}",
+    ".av-pf{display:block}.av-user{padding-bottom:40px}.av-title .av-pf{width:76px;height:76px;border-radius:14px}.av-title .av-pf img,.av-title .av-pf svg{display:block;width:100%;height:100%;object-fit:cover}.av-title .av-adm{vertical-align:middle}.av-user .mlgrid,.av-cols{margin-top:24px}",
+    ".mltabs.four.five{grid-template-columns:repeat(5,1fr);max-width:1100px}.mltabs.four.five .mlind{width:20%}.mltabs.five[data-i='4'] .mlind{transform:translateX(400%)}@media (max-width:640px){.av-user .mltabs.five .mlt{flex-direction:column;justify-content:center;gap:2px;padding:10px 2px;min-width:0}.av-user .mltabs.five .l{font-size:9px;letter-spacing:0}}",
     ".av-r{margin-top:14px;padding-top:14px;border-top:1px solid var(--line)}.av-r p{margin-bottom:6px}.av-c .av-comp{margin:14px 0 0}.av-c .av-cm{background:var(--bg)}",
     ".av-lks{display:grid;gap:8px;max-width:720px}.av-lk{display:flex;align-items:center;gap:14px;padding:12px 16px;background:var(--panel);border:1px solid var(--line);color:var(--fg);text-decoration:none}.av-lk span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:700}.av-lk b,.av-lk small{display:inline-flex;gap:6px;align-items:center;font-size:14px}.av-lk small{color:var(--dim)}.av-lk:hover{border-color:var(--fg)}",
     ".av-b.av-pop{animation:avpop .5s}.av-b.av-pop svg{animation:avspin .6s}.av-new{animation:avin .6s both}.av-more{animation:avin .45s both}",
@@ -83,6 +84,7 @@
       (f.seasons || []).forEach(function (se) { (se.episodes || []).forEach(function (ep) { t++; if (seen[id] && seen[id][epKey(se, ep)]) n++; }); });
       (t && n >= t ? o.done : o.going).push(id);
     });
+    o.cols = readCols().filter(function (c) { return !c.bl; }).slice(0, 20).map(function (c) { return { n: c.n, d: c.d, c: c.c, e: c.e, f: c.f, s: c.s, o: c.o, i: c.i.filter(ok) }; });
     return o;
   }
   var syncing = false;
@@ -108,9 +110,10 @@
   document.addEventListener("visibilitychange", function () { if (!document.hidden) refresh(); });
 
   /* ---- Page Ma liste d'un autre profil : /ma-liste/u/<id> ---- */
-  var UTABS = [["list", "Ma liste", "bookmark"], ["going", "En cours", "eye"], ["done", "Terminés", "check"], ["drop", "Abandonnés", "x"]];
+  var UTABS = [["list", "Ma liste", "bookmark"], ["going", "En cours", "eye"], ["done", "Terminés", "check"], ["drop", "Abandonnés", "x"], ["cols", "Collections", "layers"]];
   var user = { uid: "", data: null, tab: "list", at: 0 };
   function userItems(k) {
+    if (k === "cols") return ((user.data.lists || {}).cols || []).map(function (c) { return colClean(Object.assign({}, c, { id: "p" })); }).filter(Boolean);
     var l = user.data.lists || {}, ids = (l[k] || []).concat(k === "done" ? l.films || [] : []);
     return ids.map(function (id) { return byId(id); }).filter(function (f) { return f && !f.bl; });
   }
@@ -118,12 +121,12 @@
     var j = user.data, app = document.getElementById("app");
     var tabs = UTABS.map(function (t) { return '<button type="button" class="mlt' + (t[0] === user.tab ? " on" : "") + '" role="tab" aria-selected="' + (t[0] === user.tab) + '" data-avtab="' + t[0] + '">' + nsvg(t[2]) + '<b>' + (j.private ? 0 : userItems(t[0]).length) + '</b><span class="l">' + t[1] + '</span></button>'; }).join("");
     var items = j.private ? [] : userItems(user.tab);
-    var empty = '<div class="mlempty"><h3>' + (j.private ? "Profil privé" : "Rien ici") + '</h3><p>' + (j.private ? "Cette personne a caché sa liste." : "Cet onglet est vide pour l\'instant.") + '</p></div>';
+    var empty = '<div class="mlempty"><h3>' + (j.private ? "Profil privé" : "Rien ici") + '</h3><p>' + (j.private ? "Cette personne a caché sa liste et ses collections." : "Cet onglet est vide pour l\'instant.") + '</p></div>';
     var n = 0; UTABS.forEach(function (t, i) { if (t[0] === user.tab) n = i; });
     app.innerHTML = '<div class="av-user"><div class="mlhero"><div class="wrap"><div class="mltitle av-title">' + pic(j) +
       '<div class="mlhead"><h1>' + esc(j.pseudo) + (j.owner ? ' ' + ADM : '') + '</h1><p class="note">Sa liste · lecture seule</p></div></div>' +
-      (j.private ? '' : '<div class="mltabs four" data-i="' + n + '" role="tablist"><span class="mlind"></span>' + tabs + '</div>') +
-      '</div></div><div class="wrap">' + (items.length ? '<div class="mlgrid">' + items.map(function (f, i) { return mlCard(f, i, "ro"); }).join("") + '</div>' : empty) + '</div></div>';
+      (j.private ? '' : '<div class="mltabs four five" data-i="' + n + '" role="tablist"><span class="mlind"></span>' + tabs + '</div>') +
+      '</div></div><div class="wrap">' + (items.length && user.tab === "cols" ? '<div class="av-cols">' + mlSharedCols(items, items.length) + '</div>' : items.length ? '<div class="mlgrid">' + items.map(function (f, i) { return mlCard(f, i, "ro"); }).join("") + '</div>' : empty) + '</div></div>';
     document.title = j.pseudo + " · DramaByM";
   }
   async function userPage(uid) {
@@ -317,8 +320,8 @@
   stBody = function (t) {
     var h = sb.apply(this, arguments);
     if (t !== "general") return h;
-    return h + '<div class="stsec"><div class="stlbl">Profil public</div><p class="stnote">Quand tu commentes, les autres peuvent ouvrir ton profil et voir ta liste et ce que tu as regardé (jamais les fiches BL).</p><div class="stlist">' +
-      stSwitch("private", "Rendre mon profil privé", "Ta liste et tes vus sont cachés aux autres.", PREFS.private, "lang", 0) + '</div></div>';
+    return h + '<div class="stsec"><div class="stlbl">Profil public</div><p class="stnote">Quand tu commentes, les autres peuvent ouvrir ton profil et voir ta liste, tes collections et ce que tu as regardé (jamais les fiches BL).</p><div class="stlist">' +
+      stSwitch("private", "Rendre mon profil privé", "Ta liste, tes collections et tes vus sont cachés aux autres.", PREFS.private, "lang", 0) + '</div></div>';
   };
   document.addEventListener("click", function (e) { if (e.target.closest && e.target.closest('[data-pref="private"]')) setTimeout(sync, 0); });
   if (curPath() === "/parametres") viewSettings();
