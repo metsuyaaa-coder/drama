@@ -7340,8 +7340,17 @@ function syncSources(local, remote, fid) {
   local.length = 0; out.forEach(function (x) { local.push(x); });
   return true;
 }
+/* textes d'une fiche ou d'un épisode : on reprend la version en ligne (jamais avec du vide) */
+function takeTexts(l, r, keys) {
+  var ch = false;
+  keys.forEach(function (k) { if (filled(r[k]) && l[k] !== r[k]) { l[k] = r[k]; ch = true; } });
+  return ch;
+}
 function mergeFiche(l, r) {
   var ch = false, fid = l.id;
+  /* la version en ligne est au moins aussi récente que ma copie : ses synopsis et titres font foi */
+  var fresh = (+r.updatedAt || 0) >= (+l.updatedAt || 0);
+  if (fresh) ch = takeTexts(l, r, ["overview", "name"]);
   if ((+r.updatedAt || 0) > (+l.updatedAt || 0)) {   /* fiche modifiée plus récemment par l'autre admin : on prend ses infos (les liens se fusionnent plus bas) */
     Object.keys(r).forEach(function (k) { if (k === "sources" || k === "downloads" || k === "seasons" || k === "trend") return; l[k] = r[k]; });
     ch = true;
@@ -7359,6 +7368,7 @@ function mergeFiche(l, r) {
     (rs.episodes || []).forEach(function (re) {
       var le = null; (ls.episodes || []).forEach(function (x) { if (x.number === re.number) le = x; });
       if (!le) { (ls.episodes = ls.episodes || []).push(re); ch = true; return; }
+      if (fresh) ch = takeTexts(le, re, ["name", "overview", "air_date", "still", "runtime", "vote"]) || ch;
       ensureArr(le, "sources", re.sources); ensureArr(le, "downloads", re.downloads);
       ch = syncSources(le.sources, re.sources, fid) || ch;
       ch = addMissingLinks(le.downloads, re.downloads, fid) || ch;
