@@ -3,6 +3,7 @@
   var P = {
     up: '<path d="M7 11v9H4v-9zM7 11l4-8c2 0 3 1.500 2.500 3.500L13 9h6a2 2 0 012 2.300l-1.200 7A2 2 0 0117.800 20H7"/>',
     down: '<path d="M7 13V4H4v9zM7 13l4 8c2 0 3-1.500 2.500-3.500L13 15h6a2 2 0 002-2.300l-1.200-7A2 2 0 0017.800 4H7"/>',
+    check: '<path d="M4 12l5 5L20 6"/>',
     chat: '<path d="M4 5h16v11H9l-5 4z"/>', reply: '<path d="M9 7l-5 5 5 5M4 12h10a6 6 0 016 6"/>', pen: '<path d="M4 20l4-1L19 8l-3-3L5 16z"/>',
     send: '<path d="M4 12l16-8-6 16-3-7z"/>',
     flag: '<path d="M5 21V4h13l-3 4 3 4H5"/>',
@@ -234,23 +235,31 @@
   /* ---- Cloche : réponses à mes commentaires ---- */
   var asked = 0;
   async function bell() {
-    var p = prof(); if (!p || document.hidden || Date.now() - asked < 60000) return;
+    if (document.hidden || Date.now() - asked < 60000) return;
     asked = Date.now();
+    var p = prof(), items = null, changed = false;
+    function got() { if (!items) items = nArr(NITEMKEY); return items; }
     try {
-      var j = await api({ op: "notifs" }), k = "dbm.avis.seen." + p.id;
-      var seen = JSON.parse(localStorage.getItem(k) || "[]");
-      var add = j.list.filter(function (n) { return seen.indexOf(n.rid) < 0; });
-      if (!add.length) return;
-      var items = nArr(NITEMKEY);
-      add.forEach(function (n) { items.unshift({ id: "rp:" + n.rid, kind: "reply", sid: n.sid, cid: n.cid, name: n.name, from: n.from, text: n.text, at: n.at, read: false }); seen.push(n.rid); });
-      nSave(NITEMKEY, items.sort(function (a, b) { return b.at - a.at; }).slice(0, 60));
-      localStorage.setItem(k, JSON.stringify(seen.slice(-100)));
-      notifPaint();
+      if (p) {
+        var j = await api({ op: "notifs" }), k = "dbm.avis.seen." + p.id;
+        var seen = JSON.parse(localStorage.getItem(k) || "[]");
+        j.list.filter(function (n) { return seen.indexOf(n.rid) < 0; }).forEach(function (n) { got().unshift({ id: "rp:" + n.rid, kind: "reply", sid: n.sid, cid: n.cid, name: n.name, from: n.from, text: n.text, at: n.at, read: false }); seen.push(n.rid); changed = true; });
+        localStorage.setItem(k, JSON.stringify(seen.slice(-100)));
+      }
     } catch (e) {}
+    try {   /* lien signalé puis réparé */
+      var f = await api({ op: "fixes", vid: visitorId() }), fk = "dbm.avis.seen.fx";
+      var fs = JSON.parse(localStorage.getItem(fk) || "[]");
+      f.list.filter(function (n) { return fs.indexOf(n.rid) < 0; }).forEach(function (n) { got().unshift({ id: "fx:" + n.rid, kind: "fixed", name: n.title, sub: n.sub, text: n.note, at: n.at, read: false }); fs.push(n.rid); changed = true; });
+      localStorage.setItem(fk, JSON.stringify(fs.slice(-100)));
+    } catch (e) {}
+    if (changed) { nSave(NITEMKEY, items.sort(function (x, y) { return y.at - x.at; }).slice(0, 60)); notifPaint(); }
   }
   var ni = nItemHTML;
   nItemHTML = function (x) {
-    var n = x.n; if (!n || n.kind !== "reply") return ni.apply(this, arguments);
+    var n = x.n;
+    if (n && n.kind === "fixed") return '<div class="nitem' + (x.read ? "" : " unread") + '"><span class="ni">' + ic("check") + '</span><span class="nt"><b>Ça remarche !</b><p>Le lien que tu as signalé a été réparé.' + (n.text ? " " + esc(n.text) : "") + '</p><small>' + esc(nAgo(n.at)) + ' · ' + esc(n.name + (n.sub ? " · " + n.sub : "")) + '</small></span><button type="button" class="nx" data-nrm="' + esc(x.id) + '" aria-label="Supprimer la notification">' + nsvg("x") + '</button></div>';
+    if (!n || n.kind !== "reply") return ni.apply(this, arguments);
     return '<div class="nitem lk' + (x.read ? "" : " unread") + '"><span class="ni">' + ic("reply") + '</span><span class="nt"><b>' + esc(n.from) + ' t\'a répondu</b><p>' + esc(n.text) + '</p><small>' + esc(nAgo(n.at)) + ' · ' + esc(n.name) + '</small></span>' +
       '<button type="button" class="nx" data-nrm="' + esc(x.id) + '" aria-label="Supprimer la notification">' + nsvg("x") + '</button>' +
       '<a class="nstretch" href="/serie/' + esc(n.sid) + '" data-nopen="' + esc(x.id) + '" data-avgo="' + esc(n.cid) + '" aria-label="Voir la réponse"></a></div>';
