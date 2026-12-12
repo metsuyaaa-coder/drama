@@ -107,6 +107,19 @@ module.exports = async function (req, res) {
       if (limited("fx" + ip, 30, 60000) || !/^[0-9a-f]{8}$/.test(String(b.vid))) return out(200, { list: [] });
       return out(200, { list: (await db("LRANGE", "dn:" + b.vid, 0, 19)).map(function (v) { return JSON.parse(v); }) });
     }
+    /* noms des profils, pour la page Head admin : l'ID est recalculé ici à partir de la base secrète du profil */
+    if (op === "setName") {
+      var nom = clean(b.pseudo).replace(/[<>"'\\`]/g, "").slice(0, 30);
+      if (limited("sn" + ip, 20, 60000) || !nom || PUB.test(nom)) return out(400, { error: "Nom refusé" });
+      for (var base of (Array.isArray(b.bases) ? b.bases : []).slice(0, 2)) if (/^[lc]:[\w-]{1,80}$/.test(String(base))) await db("SET", "nm:" + sha("dbm-profil:" + base).slice(0, 8).toUpperCase(), nom);
+      return out(200, { ok: true });
+    }
+    if (op === "names") {
+      if (limited("nm" + ip, 60, 60000)) return out(429, { error: "Doucement, réessaie dans une minute" });
+      var ids = (Array.isArray(b.ids) ? b.ids : []).map(String).filter(function (i) { return /^[0-9A-F]{8}$/.test(i); }).slice(0, 100), noms = {};
+      if (ids.length) (await db.apply(null, ["MGET"].concat(ids.map(function (i) { return "nm:" + i; })))).forEach(function (v, n) { if (v) noms[ids[n]] = v; });
+      return out(200, { names: noms });
+    }
     /* le profil envoie une clé secrète ; seule son empreinte est gardée */
     var me = /^[0-9a-f]{64}$/.test(String(b.key)) ? sha(b.key) : null;
     var pseudo = clean(b.pseudo).slice(0, 20);
