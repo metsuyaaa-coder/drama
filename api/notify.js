@@ -8,6 +8,15 @@
      Chaque demande reçue est alors aussi ajoutée à la page « Demandes » (ou +1 vote si le titre y est déjà).
      GITHUB_REPO (défaut metsuyaaa-coder/drama), GITHUB_BRANCH (défaut main), GITHUB_PATH (défaut catalog.json) : à changer seulement si besoin. */
 
+var crypto = require("crypto");
+var KV_URL = process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL, KV_KEY = process.env.KV_REST_API_TOKEN || process.env.UPSTASH_REDIS_REST_TOKEN;
+function fixSig(rid) { return crypto.createHmac("sha256", "fix:" + KV_KEY).update(rid).digest("base64url").slice(0, 22); }
+/* mémorise le signalement 30 jours (Redis) pour pouvoir prévenir la personne quand c'est réparé */
+async function keepReport(rid, data) {
+  var r = await fetch(KV_URL, { method: "POST", headers: { Authorization: "Bearer " + KV_KEY }, body: JSON.stringify(["SET", "rp:" + rid, JSON.stringify(data), "EX", 2592000]) });
+  return r.ok;
+}
+
 var hits = {}; /* limite par visiteur, en mémoire (indicatif : elle repart de zéro quand Vercel redémarre la fonction) */
 function limited(ip, kind) {
   var now = Date.now(), win = kind === "request" ? 86400000 : 3600000, max = kind === "request" ? 3 : kind === "issue" ? 5 : 10, k = kind + "|" + ip;   /* demandes : 3 par jour et par réseau (anti-spam), la vraie limite est 1 par personne et par jour (plus bas) */
@@ -148,6 +157,15 @@ module.exports = async function (req, res) {
     ];
     var page = httpUrl(b.page);
     try { if (page && new URL(page).host === host) fields2.push({ name: "Fiche sur le site", value: "<" + page + ">" }); } catch (e) {}
+    if (KV_URL && KV_KEY && vid) {
+      try {
+        var rid = crypto.randomBytes(6).toString("hex");
+        if (await keepReport(rid, { vid: vid, title: title, sub: sub, at: Date.now() })) {
+          var base = String(req.headers["x-forwarded-proto"] || "https").split(",")[0] + "://" + host;
+          fields2.push({ name: "Réparé ?", value: "[✅ Marquer comme réparé](" + base + "/api/fixed?r=" + rid + "&s=" + fixSig(rid) + ")" });
+        }
+      } catch (e) { /* sans Redis, le signalement part quand même sans lien */ }
+    }
     embed = { title: video ? "Vidéo qui ne marche pas" : "Serveur mort signalé", description: "**" + title + "**" + (sub ? " · " + sub : ""), color: video ? 0xf5a524 : 0xe5484d, fields: fields2, footer: { text: "DramaByM" }, timestamp: new Date().toISOString() };
   }
 

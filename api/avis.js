@@ -103,6 +103,10 @@ module.exports = async function (req, res) {
       return out(200, { list: all, likes: likes.slice(0, 100) });
     }
 
+    if (op === "fixes") {   /* « Ça remarche » : liens signalés puis réparés, par identifiant d'appareil */
+      if (limited("fx" + ip, 30, 60000) || !/^[0-9a-f]{8}$/.test(String(b.vid))) return out(200, { list: [] });
+      return out(200, { list: (await db("LRANGE", "dn:" + b.vid, 0, 19)).map(function (v) { return JSON.parse(v); }) });
+    }
     /* le profil envoie une clé secrète ; seule son empreinte est gardée */
     var me = /^[0-9a-f]{64}$/.test(String(b.key)) ? sha(b.key) : null;
     var pseudo = clean(b.pseudo).slice(0, 20);
