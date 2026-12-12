@@ -25,6 +25,7 @@
     ".av-foot{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:6px 8px 8px 16px}.av-n{color:var(--dim);font:500 11px var(--mono)}",
     ".av-c{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:16px;max-width:720px;margin-top:10px;overflow-wrap:anywhere}.av-c p{margin:6px 0 10px;line-height:1.5}.av-c small{color:var(--dim);font-size:12px}",
     ".av-f,.av-r{display:flex;gap:12px;align-items:flex-start}.av-bd{flex:1;min-width:0}.av-hd{display:flex;flex-wrap:wrap;gap:8px;align-items:baseline}.av-act{display:flex;flex-wrap:wrap;gap:16px}.av-act .av-b{background:none;border:0;padding:2px 0;font-size:12px;color:var(--dim)}.av-act .av-b:hover{color:var(--fg)}.av-act svg{width:15px;height:15px}",
+    ".av-adm{background:#e5252a;color:#fff;border-radius:0;padding:2px 6px;font:800 11px/1.3 var(--body);letter-spacing:.06em;align-self:center}",
     ".av-r{margin-top:14px;padding-top:14px;border-top:1px solid var(--line)}.av-r p{margin-bottom:6px}.av-c .av-comp{margin:14px 0 0}.av-c .av-cm{background:var(--bg)}",
     ".av-lks{display:grid;gap:8px;max-width:720px}.av-lk{display:flex;align-items:center;gap:14px;padding:12px 16px;background:var(--panel);border:1px solid var(--line);color:var(--fg);text-decoration:none}.av-lk span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:700}.av-lk b,.av-lk small{display:inline-flex;gap:6px;align-items:center;font-size:14px}.av-lk small{color:var(--dim)}.av-lk:hover{border-color:var(--fg)}",
     ".av-b.av-pop{animation:avpop .5s}.av-b.av-pop svg{animation:avspin .6s}.av-new{animation:avin .6s both}.av-more{animation:avin .45s both}",
@@ -64,7 +65,7 @@
     var m = Math.floor((Date.now() - new Date(d)) / 60000);
     return m < 1 ? "à l'instant" : m < 60 ? "il y a " + m + " min" : m < 1440 ? "il y a " + Math.floor(m / 60) + " h" : m < 10080 ? "il y a " + Math.floor(m / 1440) + " j" : new Date(d).toLocaleDateString("fr-FR");
   }
-  function body(x, actions, extra) { return pic(x) + '<div class="av-bd"><div class="av-hd"><b>' + esc(x.pseudo) + '</b><small>' + ago(x.at) + '</small></div><p>' + esc(x.body) + '</p><div class="av-act">' + actions + '</div>' + (extra || "") + '</div>'; }
+  function body(x, actions, extra) { return pic(x) + '<div class="av-bd"><div class="av-hd"><b>' + esc(x.pseudo) + '</b>' + (x.owner ? '<span class="av-adm">ADMIN</span>' : '') + '<small>' + ago(x.at) + '</small></div><p>' + esc(x.body) + '</p><div class="av-act">' + actions + '</div>' + (extra || "") + '</div>'; }
   function btn(a, icon, label, id, rid) { return '<button type="button" class="av-b" data-av="' + a + '" data-id="' + (id || "") + '" data-rid="' + (rid || "") + '">' + ic(icon) + label + '</button>'; }
   function comp(me, cls, max, hint, value, a, label, id) {
     return '<div class="av-comp">' + pic(me) + '<div class="av-cm"><textarea class="' + cls + '" rows="1" maxlength="' + max + '" placeholder="' + hint + '">' + esc(value) + '</textarea><div class="av-foot"><span class="av-n">' + value.length + '/' + max + '</span><button type="button" class="av-b av-send" data-av="' + a + '" data-id="' + (id || "") + '">' + ic("send") + label + '</button></div></div></div>';
@@ -115,7 +116,9 @@
       var j = await api({ op: op || "modList", id: id, rid: rid, mod: mod });
       j.list.sort(function (a, b) { return b.reports.length - a.reports.length; });
       var tops = (j.likes || []).map(function (l) { var f = byId(l.show_id); return '<a class="av-lk" href="/serie/' + esc(l.show_id) + '"><span>' + esc(f ? f.name : l.show_id) + '</span><b>' + ic("up") + l.up + '</b><small>' + ic("down") + l.down + '</small></a>'; }).join("");
-      el.innerHTML = '<h2>' + ic("up") + 'Fiches likées (' + (j.likes || []).length + ')</h2><div class="av-lks">' + (tops || '<small class="note">Aucune fiche likée pour l\'instant.</small>') + '</div><h2 style="margin-top:36px">' + ic("flag") + 'Commentaires (' + j.list.length + ')</h2>' + j.list.map(function (c) {
+      if (op === "modOwner") toast("Badge ADMIN activé sur ce profil");
+      var mine = isHead() && prof() ? '<div class="av-row" style="margin-bottom:24px"><button type="button" class="av-b" data-av="modOwner">' + ic("user") + 'Mettre le badge ADMIN sur mon profil</button></div>' : '';
+      el.innerHTML = mine + '<h2>' + ic("up") + 'Fiches likées (' + (j.likes || []).length + ')</h2><div class="av-lks">' + (tops || '<small class="note">Aucune fiche likée pour l\'instant.</small>') + '</div><h2 style="margin-top:36px">' + ic("flag") + 'Commentaires (' + j.list.length + ')</h2>' + j.list.map(function (c) {
         var b = function (a, n, t) { return '<button type="button" class="av-b av-s" data-av="' + a + '" data-id="' + c.id + '">' + ic(n) + t + '</button>'; };
         return '<article class="av-c"><b>' + esc(c.users.pseudo) + '</b> · <a href="/serie/' + esc(c.show_id) + '">' + esc(c.show_name || c.show_id) + '</a> <small>' + (c.reports.length ? "· " + c.reports.length + " signalement(s)" : "") + (c.hidden ? " · masqué" : "") + '</small><p>' + esc(c.body) + '</p>' + c.replies.map(function (r) { return '<div class="av-r"><b>' + esc(r.pseudo) + '</b> <small>' + (r.reports ? r.reports + " signalement(s)" : "") + '</small><p>' + esc(r.body) + '</p><button type="button" class="av-b av-s" data-av="modDelReply" data-id="' + c.id + '" data-rid="' + r.rid + '">' + ic("trash") + 'Supprimer</button></div>'; }).join("") + '<div class="av-row">' + b("modDel", "trash", "Supprimer") + (c.reports.length || c.hidden ? b("modShow", "up", "Valider") : "") + b("modBan", "user", "Bannir") + '</div></article>';
       }).join("");
@@ -183,7 +186,7 @@
     var a = t.dataset.av, id = t.dataset.id, val = function (s) { var n = document.querySelector(s); return n ? n.value : ""; };
     if (a === "modin") { mod = val("#av-m"); try { sessionStorage.setItem("dbm.mod", mod); } catch (x) {} return modLoad(); }
     if (/^mod/.test(a)) { /* 2 clics pour supprimer ou bannir */
-      if (a !== "modShow" && !t.dataset.sure) { t.dataset.sure = 1; t.textContent = "Confirmer ?"; return; }
+      if (a !== "modShow" && a !== "modOwner" && !t.dataset.sure) { t.dataset.sure = 1; t.textContent = "Confirmer ?"; return; }
       return modLoad(a, id, t.dataset.rid);
     }
     if (a === "profil" || (!prof() && /^(vote|answer|report)$/.test(a))) return openProfile();
