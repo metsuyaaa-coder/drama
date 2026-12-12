@@ -3687,8 +3687,8 @@ function sameFiche(a, b) { return JSON.stringify(Object.assign({}, a, { updatedA
 function adminLabel(b) {
   if (b === "head") return "Head admin";
   var f = null; (CONFIG.ADMINS || []).forEach(function (a) { if (a && pfCleanId(a.id).slice(0, 10) === b) f = a; });
-  if (!f) { (CONFIG.BL_UPLOADERS || []).forEach(function (a) { if (a && pfCleanId(a.id).slice(0, 10) === b) f = a; }); if (f) return String(f.name || "Uploadeur") + " (BL)"; }
-  return f ? String(f.name || "Admin") : "Admin " + String(b || "?").slice(0, 4);
+  if (!f) { (CONFIG.BL_UPLOADERS || []).forEach(function (a) { if (a && pfCleanId(a.id).slice(0, 10) === b) f = a; }); if (f) return pfName(f, "Uploadeur") + " (BL)"; }
+  return f ? pfName(f) : "Admin " + String(b || "?").slice(0, 4);
 }
 function journalSection() {
   if (!isHead()) return "";
@@ -4007,22 +4007,50 @@ function viewSetPassword() {
 var headDraft = null, blDraft = null;
 function headOk() { return isHead(); }
 function fmtPfId(v) { var c = pfCleanId(v); return c.length === 8 ? c.slice(0, 4) + "-" + c.slice(4) : ""; }
+/* ===== Noms des admins : pris sur leur profil (on ne saisit que l'ID) ===== */
+var PFNAMES = readJSON("dbm.pfnames", {}) || {};
+function pfName(a, def) { return (a && PFNAMES[pfCleanId(a.id)]) || (a && a.name) || def || "Admin"; }
+function pfApi(o) { return fetch("/api/avis", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(o) }).then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; }); }
+function pfSendName() {   /* chaque profil envoie son nom (au premier passage, puis s'il change) */
+  var p = pfCurrent(); if (!p) return;
+  var sig = JSON.stringify([p.id, (p.cloud && p.cloud.id) || "", p.name]), old = "";
+  try { old = localStorage.getItem("dbm.pfname.sent") || ""; } catch (e) {}
+  if (sig === old) return;
+  var bases = ["l:" + p.id]; if (p.cloud && p.cloud.id) bases.push("c:" + p.cloud.id);
+  pfApi({ op: "setName", bases: bases, pseudo: p.name }).then(function (j) { if (j) try { localStorage.setItem("dbm.pfname.sent", sig); } catch (e) {} });
+}
+function pfLoadNames() {
+  var ids = cfgIds([].concat(CONFIG.ADMINS || [], CONFIG.BL_UPLOADERS || [], headDraft || [], blDraft || []));
+  if (!ids.length) return;
+  pfApi({ op: "names", ids: ids }).then(function (j) {
+    if (!j || !j.names) return;
+    var changed = Object.keys(j.names).some(function (k) { return PFNAMES[k] !== j.names[k]; });
+    if (!changed) return;
+    Object.assign(PFNAMES, j.names);
+    try { localStorage.setItem("dbm.pfnames", JSON.stringify(PFNAMES)); } catch (e) {}
+    /* on redessine /headadmin sans effacer ce qui est en train d'être tapé */
+    if ($("#headadd")) { var a = $("#ap").value, b = $("#bp").value; viewHead(); $("#ap").value = a; $("#bp").value = b; }
+  });
+}
+setTimeout(function () { pfSendName(); if (ADMIN || BLUP) pfLoadNames(); }, 1000);
+setInterval(function () { if (document.hidden) return; pfSendName(); if (ADMIN || BLUP) pfLoadNames(); }, 30000);
 function configAdmins() {
   var l = [];
-  (CONFIG.ADMINS || []).forEach(function (a) { var id = fmtPfId(a && a.id); if (id) l.push({ name: String(a.name || "Admin"), id: id }); });
+  (CONFIG.ADMINS || []).forEach(function (a) { var id = fmtPfId(a && a.id); if (id) l.push({ name: String(a.name || ""), id: id }); });
   return l;
 }
 function configBlUp() {
   var l = [];
-  (CONFIG.BL_UPLOADERS || []).forEach(function (a) { var id = fmtPfId(a && a.id); if (id) l.push({ name: String(a.name || "Uploadeur BL"), id: id }); });
+  (CONFIG.BL_UPLOADERS || []).forEach(function (a) { var id = fmtPfId(a && a.id); if (id) l.push({ name: String(a.name || ""), id: id }); });
   return l;
 }
 function blLine(list) {
-  return 'BL_UPLOADERS: [' + list.map(function (a) { return '{ name: ' + JSON.stringify(a.name) + ', id: ' + JSON.stringify(a.id) + ' }'; }).join(", ") + '],';
+  return 'BL_UPLOADERS: [' + list.map(accLine).join(", ") + '],';
 }
+function accLine(a) { return '{ ' + (a.name ? 'name: ' + JSON.stringify(a.name) + ', ' : '') + 'id: ' + JSON.stringify(a.id) + ' }'; }
 function cleanName(v) { return String(v || "").replace(/[<>"'\\`]/g, "").trim().slice(0, 30); }
 function adminsLine(list) {
-  return 'ADMINS: [' + list.map(function (a) { return '{ name: ' + JSON.stringify(a.name) + ', id: ' + JSON.stringify(a.id) + ' }'; }).join(", ") + '],';
+  return 'ADMINS: [' + list.map(accLine).join(", ") + '],';
 }
 function viewHead() {
   var app = $("#app");
@@ -4041,7 +4069,7 @@ function viewHead() {
   var chB = JSON.stringify(blDraft) !== JSON.stringify(configBlUp());
   var changed = chA || chB;
   var headRow = function (a, i, attr) {
-    return '<div style="display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid var(--line)"><span><b>' + esc(a.name) + '</b> <small>' + esc(a.id) + '</small></span><button class="btn danger small" type="button" ' + attr + '="' + i + '">Retirer</button></div>';
+    return '<div style="display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid var(--line)"><span><b>' + esc(pfName(a, "Nom pas encore reçu")) + '</b> <small>' + esc(a.id) + '</small></span><button class="btn danger small" type="button" ' + attr + '="' + i + '">Retirer</button></div>';
   };
   var rows = headDraft.length ? headDraft.map(function (a, i) { return headRow(a, i, "data-headdel"); }).join("") : '<p class="note">Aucun admin pour l\'instant.</p>';
   var blRows = blDraft.length ? blDraft.map(function (a, i) { return headRow(a, i, "data-bldel"); }).join("") : '<p class="note">Aucun uploadeur BL pour l\'instant.</p>';
@@ -4049,12 +4077,10 @@ function viewHead() {
     '<p class="lead">Tu as toutes les permissions : tu peux ajouter, modifier et supprimer n\'importe quelle fiche ou n\'importe quel lien. Ajoute ou retire des admins ici. Un admin retiré perd l\'accès dès que le fichier mis à jour est en ligne, même s\'il était déjà connecté.</p>' +
     '<div style="display:grid;gap:4px"><h3 class="note" style="margin:0 0 6px;text-transform:uppercase;letter-spacing:.08em">Admins (' + headDraft.length + ')</h3>' + rows + '</div>' +
     '<form id="headadd" style="display:grid;gap:12px"><h3 class="note" style="margin:0;text-transform:uppercase;letter-spacing:.08em">Ajouter un admin</h3>' +
-    '<label class="f"><span>Nom</span><input type="text" id="an" maxlength="30" autocomplete="off"></label>' +
     '<label class="f"><span>ID de profil (ex : A1B2-C3D4)</span><input type="text" id="ap" autocomplete="off"></label><p class="note" id="autherr"></p>' +
     '<div class="row"><button class="btn ghost" type="submit">Ajouter</button></div></form>' +
     '<div style="display:grid;gap:4px"><h3 class="note" style="margin:0 0 6px;text-transform:uppercase;letter-spacing:.08em">Uploadeurs BL (' + blDraft.length + ')</h3><p class="note" style="margin:0 0 6px">Un uploadeur BL n\'a accès qu\'à l\'onglet BL : il y voit l\'onglet « Ajouter » et ne peut ajouter ou modifier que des fiches BL. Sur le site principal, il n\'a aucun accès admin.</p>' + blRows + '</div>' +
     '<form id="bladd" style="display:grid;gap:12px"><h3 class="note" style="margin:0;text-transform:uppercase;letter-spacing:.08em">Ajouter un uploadeur BL</h3>' +
-    '<label class="f"><span>Nom</span><input type="text" id="bn" maxlength="30" autocomplete="off"></label>' +
     '<label class="f"><span>ID de profil (ex : A1B2-C3D4)</span><input type="text" id="bp" autocomplete="off"></label><p class="note" id="autherr"></p>' +
     '<div class="row"><button class="btn ghost" type="submit">Ajouter</button></div></form>' +
     (changed
@@ -4070,21 +4096,19 @@ document.addEventListener("submit", function (e) {
   if (id === "headadd") {
     e.preventDefault();
     if (!headOk()) return;
-    var nm = cleanName($("#an").value), pid = fmtPfId($("#ap").value);
-    if (!nm) { authError(e.target, "Donne un nom à cet admin"); return; }
+    var pid = fmtPfId($("#ap").value);
     if (!pid) { authError(e.target, "ID invalide : 8 caractères, comme A1B2-C3D4"); return; }
     if (headDraft.concat(blDraft || []).some(function (a) { return a.id === pid; })) { authError(e.target, "Cet ID est déjà utilisé par un autre accès"); return; }
-    headDraft.push({ name: nm, id: pid });
-    viewHead();
+    headDraft.push({ name: "", id: pid });
+    viewHead(); pfLoadNames();
   } else if (id === "bladd") {
     e.preventDefault();
     if (!headOk()) return;
-    var bnm = cleanName($("#bn").value), bid = fmtPfId($("#bp").value);
-    if (!bnm) { authError(e.target, "Donne un nom à cet uploadeur"); return; }
+    var bid = fmtPfId($("#bp").value);
     if (!bid) { authError(e.target, "ID invalide : 8 caractères, comme A1B2-C3D4"); return; }
     if (headDraft.concat(blDraft).some(function (a) { return a.id === bid; })) { authError(e.target, "Cet ID est déjà utilisé par un autre accès"); return; }
-    blDraft.push({ name: bnm, id: bid });
-    viewHead();
+    blDraft.push({ name: "", id: bid });
+    viewHead(); pfLoadNames();
   }
 });
 document.addEventListener("click", function (e) {
@@ -4092,14 +4116,14 @@ document.addEventListener("click", function (e) {
   if (d && headDraft && headOk()) {
     var i = +d.dataset.headdel, a = headDraft[i];
     if (!a) return;
-    if (!window.confirm("Retirer « " + a.name + " » des admins ?")) return;
+    if (!window.confirm("Retirer « " + pfName(a, a.id) + " » des admins ?")) return;
     headDraft.splice(i, 1); viewHead(); return;
   }
   var bd = e.target.closest("[data-bldel]");
   if (bd && blDraft && headOk()) {
     var bi = +bd.dataset.bldel, ba = blDraft[bi];
     if (!ba) return;
-    if (!window.confirm("Retirer « " + ba.name + " » des uploadeurs BL ?")) return;
+    if (!window.confirm("Retirer « " + pfName(ba, ba.id) + " » des uploadeurs BL ?")) return;
     blDraft.splice(bi, 1); viewHead(); return;
   }
   if (e.target.id === "head-reset") { headDraft = configAdmins(); blDraft = configBlUp(); viewHead(); return; }
