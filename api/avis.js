@@ -38,6 +38,13 @@ var KINDS = ["list", "going", "done", "drop", "films"];
 function lists(v) {
   var o = {};
   KINDS.forEach(function (k) { o[k] = (v && Array.isArray(v[k]) ? v[k] : []).map(String).filter(function (i) { return /^[\w.-]{1,40}$/.test(i); }).slice(0, 200); });
+  /* collections : texte nettoyé comme les commentaires, pas d'image personnalisée */
+  var txt = function (t, max) { var s = clean(t).slice(0, max); return PUB.test(s) ? "" : s; };
+  o.cols = (v && Array.isArray(v.cols) ? v.cols : []).slice(0, 20).map(function (c) {
+    c = c || {};
+    return { n: txt(c.n, 40), d: txt(c.d, 140), c: c.c | 0, e: c.e | 0, f: c.f | 0, s: c.s | 0, o: c.o ? 1 : 0,
+      i: (Array.isArray(c.i) ? c.i : []).map(String).filter(function (i) { return /^[\w.-]{1,40}$/.test(i); }).slice(0, 100) };
+  });
   return o;
 }
 
