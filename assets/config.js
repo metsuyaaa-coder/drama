@@ -1,14 +1,14 @@
 
 /* ===== Configuration ===== */
 var CONFIG = {
-  TOKEN: "",       /* jeton TMDB : à coller via « Clé TMDB » en mode admin */
-  ADMIN_HASH: "",  /* ancien format (un seul admin) : laisse vide, les admins sont dans ADMINS */
-  ADMINS: [{ name: "NEBULA", hash: "614d778ed0cba5ca0a8417fb496e2cb752f2e111ed385d663c6771cb040b9266" }],  /* liste des admins : gérée depuis /headadmin */
- BL_UPLOADERS: [{ name: "INZAGHI", hash: "f2b389cb62c7b7b2b6d0388e5cbf855f412d450b7d824000b000445f5e5ba926" }],  /* uploadeurs BL (accès limité à l'onglet BL) : gérés depuis /headadmin, colle ici la ligne BL_UPLOADERS qu'il te donne */
+  TOKEN: "eyJhbGciOiJIUzI1NiJ9.eyJhdWQiOiI3NDMwMjYyOTkwY2U3NTE3ZDg1N2Q1YTYyZWNmZjMxNSIsIm5iZiI6MTc5MjIzMjM1Ny41OTIsInN1YiI6IjZhZDM0YmE1NDA4MDVhMTI2OGQ4MjI1MSIsInNjb3BlcyI6WyJhcGlfcmVhZCJdLCJ2ZXJzaW9uIjoxfQ.GdPo6vxmYBDdbvXResPQierhz8qru9RJF9GYNqqwMYU",   /* jeton TMDB (lecture seule) : utilisé par tous les admins et uploadeurs */
+  ADMINS: [{ name: "NEBULA", id: "" }],  /* admins : ID de profil de chacun (Paramètres > Données > Identifiant de profil). Gérée depuis /headadmin : colle ici la ligne ADMINS qu'il te donne */
+  BL_UPLOADERS: [{ name: "INZAGHI", id: "" }],  /* uploadeurs BL (accès limité à l'onglet BL) : ID de profil de chacun, gérés depuis /headadmin */
   ADMIN_PROFILES: [],  /* LISTE BLANCHE : IDs des profils autorisés à se connecter en admin / Head admin / uploadeur BL. Vide = pas de restriction. Chaque ID est dans Paramètres > Données > « Identifiant de profil ». Ex : [{ id: "A1B2-C3D4", name: "NEBULA" }, { id: "E5F6-A7B8", name: "INZAGHI", roles: ["bl"] }]  (roles facultatif : "head", "admin", "bl") */
-  HEAD_HASH:"f6144db52d152253bb9a1b2083d9d398a0444ea8de72c2eda8964e0144e66ac1",   /* empreinte du mot de passe Head admin : à créer sur /headadmin puis à coller ici */
+  HEAD_ID: "",   /* ID du profil Head admin : ouvre /headadmin avec ton profil, copie la ligne HEAD_ID qu'il affiche et colle-la ici */
   TOKEN_ENC: "",   /* jeton TMDB chiffré avec ton mot de passe : se débloque tout seul à la connexion admin */
   GITHUB_REPO: "metsuyaaa-coder/drama", /* ex. "pseudo/depot" : si rempli, les visiteurs lisent catalog.json directement sur GitHub (mise à jour en direct) */
+  GITHUB_TOKEN: "",   /* jeton GitHub pour publier : ATTENTION, ce fichier est public, quiconque le lit peut modifier ton dépôt */
   GITHUB_BRANCH: "main",
   GITHUB_PATH: "catalog.json",
   LANG: "fr-FR",

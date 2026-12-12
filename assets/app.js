@@ -72,20 +72,17 @@ function sha256(str) {
   return H.map(function (x) { return ("00000000" + (x >>> 0).toString(16)).slice(-8); }).join("");
 }
 function pwHash(pw) { return sha256("dramabym:" + pw); }
-function adminHashes() {
+/* Accès admin et uploadeurs BL : par ID de profil (CONFIG.ADMINS / CONFIG.BL_UPLOADERS = [{ name, id }]), plus de mot de passe. */
+function cfgIds(list) {
   var l = [];
-  (CONFIG.ADMINS || []).forEach(function (a) { if (a && a.hash) l.push(a.hash); });
-  if (CONFIG.ADMIN_HASH) l.push(CONFIG.ADMIN_HASH);
-  if (!l.length) { try { var h = localStorage.getItem(PWSTORE); if (h) l.push(h); } catch (e) {} }
+  (list || []).forEach(function (a) { var id = pfCleanId(a && typeof a === "object" ? a.id : a); if (id) l.push(id); });
   return l;
 }
-/* Uploadeurs BL : liste gérée depuis /headadmin (CONFIG.BL_UPLOADERS). Ils n'ajoutent des fiches que dans l'espace BL. */
-function blHashes() {
-  var l = [];
-  (CONFIG.BL_UPLOADERS || []).forEach(function (a) { if (a && a.hash) l.push(a.hash); });
-  return l;
-}
-function isBlOnly(h) { return !!h && blHashes().indexOf(h) > -1 && adminHashes().indexOf(h) < 0 && h !== HEAD_SENT; }
+function adminIds() { return cfgIds(CONFIG.ADMINS); }
+function blIds() { return cfgIds(CONFIG.BL_UPLOADERS); }
+function myPfIds() { return pfIds(pfCurrent()).map(pfCleanId); }
+function ownedId(list) { var m = myPfIds(); return list.filter(function (x) { return m.indexOf(x) > -1; })[0] || ""; }
+function isBlOnly(h) { return !!h && blIds().indexOf(h) > -1 && adminIds().indexOf(h) < 0 && h !== HEAD_SENT; }
 
 /* ===== Données ===== */
 function readJSON(k, fallback) { try { var v = JSON.parse(localStorage.getItem(k)); return v == null ? fallback : v; } catch (e) { return fallback; } }
@@ -118,7 +115,7 @@ function normalize(s) {
 }
 
 /* ===== Liste blanche des profils (CONFIG.ADMIN_PROFILES) =====
-   Les accès admin restent protégés par mot de passe ; en plus, si la liste n'est pas vide, seuls les profils listés peuvent se connecter.
+   Les accès admin se font par ID de profil (CONFIG.ADMINS, CONFIG.BL_UPLOADERS) ; en plus, si cette liste n'est pas vide, seuls les profils listés peuvent se connecter.
    L'ID d'un profil = 8 caractères tirés d'un hash. Profil avec sauvegarde en ligne : même ID sur tous les appareils ; sinon l'ID est propre à l'appareil.
    NB : le site est statique, ce filtre masque l'accès mais ne remplace pas un mot de passe solide. */
 function pfList() { var l = readJSON("noir.profiles", []); return Array.isArray(l) ? l.filter(function (p) { return p && p.id && p.name; }) : []; }
@@ -171,14 +168,14 @@ function pfLockedHtml(head) {
     '</p><div class="row"><a class="btn" href="/">Retour</a></div></div></div>';
 }
 
-/* Mode admin : connexion par mot de passe. Les visiteurs lisent catalog.json. */
+/* Mode admin : connexion par ID de profil. Les visiteurs lisent catalog.json. */
 var ADMIN_ID = (function () {
   var v = readJSON("noir.admin", "");
   if (typeof v !== "string" || !v) return "";
-  if (!pfAllowed(pfRole(v))) return "";   /* profil hors liste blanche : pas d'accès (la session reste mémorisée pour les profils autorisés) */
-  if (adminHashes().indexOf(v) > -1) return v;
   if (v === HEAD_SENT) return headIdOk() ? v : "";   /* Head admin par ID de profil */
-  if (blHashes().indexOf(v) > -1) return v;
+  if (myPfIds().indexOf(v) < 0) return "";            /* le profil actuel n'a pas cet ID */
+  if (!pfAllowed(pfRole(v))) return "";               /* profil hors liste blanche : pas d'accès */
+  if (adminIds().indexOf(v) > -1 || blIds().indexOf(v) > -1) return v;
   return "";
 })();
 var BLUP = !!ADMIN_ID && isBlOnly(ADMIN_ID);   /* uploadeur BL : pas admin, mais il enregistre et publie des fiches BL */
@@ -1587,7 +1584,7 @@ function stProfilId() {
     return '<div class="pfid-row"><div class="pfid-who"><b>' + esc(p.name) + (on ? ' <span class="pfid-tag">actif</span>' : '') + '</b><small>' + esc(sub) + '</small></div>' +
       '<code class="pfid-code">' + esc(id) + '</code><button type="button" class="btn ghost small" data-pfcopy="' + esc(id) + '">Copier</button></div>';
   }).join("");
-  return head + '<p class="stnote">Envoie l\'ID de ton profil au Head admin : s\'il l\'ajoute à la liste blanche, tu pourras te connecter en admin avec ce profil.</p>' + rows + '</div>';
+  return head + rows + '</div>';
 }
 document.addEventListener("click", function (e) {
   var b = e.target.closest ? e.target.closest("[data-pfcopy]") : null;
@@ -3683,8 +3680,8 @@ function journalDiff(o, n) {
 function sameFiche(a, b) { return JSON.stringify(Object.assign({}, a, { updatedAt: 0 })) === JSON.stringify(Object.assign({}, b, { updatedAt: 0 })); }
 function adminLabel(b) {
   if (b === "head") return "Head admin";
-  var f = null; (CONFIG.ADMINS || []).forEach(function (a) { if (a && a.hash && a.hash.slice(0, 10) === b) f = a; });
-  if (!f) { (CONFIG.BL_UPLOADERS || []).forEach(function (a) { if (a && a.hash && a.hash.slice(0, 10) === b) f = a; }); if (f) return String(f.name || "Uploadeur") + " (BL)"; }
+  var f = null; (CONFIG.ADMINS || []).forEach(function (a) { if (a && pfCleanId(a.id).slice(0, 10) === b) f = a; });
+  if (!f) { (CONFIG.BL_UPLOADERS || []).forEach(function (a) { if (a && pfCleanId(a.id).slice(0, 10) === b) f = a; }); if (f) return String(f.name || "Uploadeur") + " (BL)"; }
   return f ? String(f.name || "Admin") : "Admin " + String(b || "?").slice(0, 4);
 }
 function journalSection() {
@@ -3949,9 +3946,9 @@ function panBody(tab) {
   var me = head ? "Head admin" : adminLabel(myId());
   return pnCard(head ? "crown" : "user", "Compte" + pnPill(head, "Head admin", "Admin"), head ? 'Tu as toutes les permissions sur les fiches, les liens et les réglages.' : 'Certaines sections (aperçu, activité, sauvegardes, pub, ordre des sources) sont réservées au Head admin.',
         pnKv([["Connecté en tant que", esc(me)], ["Rôle", head ? "Head admin" : "Admin"]].concat(head ? [["Admins", configAdmins().length]] : [])), 0) +
-    pnCard("key", "Connexions", "Clé TMDB, dépôt GitHub et mot de passe.",
+    pnCard("key", "Connexions", "Clé TMDB et dépôt GitHub.",
         pnKv([["Clé TMDB", getToken() ? "Configurée" : "Manquante"], ["GitHub", linked ? esc(ghRepo()) : "Non lié"], ["Synchro auto", (autoSyncOn() ? "Active" : "Inactive")]]) +
-        '<div class="row"><button class="btn ghost" type="button" data-clickid="btn-key">' + pnIco("key") + '<span>Clé TMDB</span></button><button class="btn ghost" type="button" data-clickid="btn-gh">' + pnIco("code") + '<span>GitHub</span></button><a class="btn ghost" href="/motdepasse">' + pnIco("lock") + '<span>Mot de passe</span></a>' + (head ? '<a class="btn ghost" href="/headadmin">' + pnIco("crown") + '<span>Gérer les admins</span></a>' : '') + '<button class="btn danger" type="button" data-clickid="btn-quit">' + pnIco("logout") + '<span>Quitter le mode admin</span></button></div>', 1);
+        '<div class="row"><button class="btn ghost" type="button" data-clickid="btn-key">' + pnIco("key") + '<span>Clé TMDB</span></button><button class="btn ghost" type="button" data-clickid="btn-gh">' + pnIco("code") + '<span>GitHub</span></button>' + (head ? '<a class="btn ghost" href="/headadmin">' + pnIco("crown") + '<span>Gérer les admins</span></a>' : '') + '<button class="btn danger" type="button" data-clickid="btn-quit">' + pnIco("logout") + '<span>Quitter le mode admin</span></button></div>', 1);
 }
 function panAfter() { bkRender(); annPreview(); lkRender(); }
 function viewPanel() {
@@ -3983,63 +3980,43 @@ document.addEventListener("click", function (e) {
   panAfter();
 });
 
-/* ===== Connexion et mot de passe ===== */
+/* ===== Connexion par ID de profil ===== */
 function viewLogin() {
   if (ADMIN) { go("/"); return; }
   if (BLUP) { go("/bl", true); return; }
-  if (!adminHashes().length && !blHashes().length) {
+  if (!adminIds().length && !blIds().length) {
     $("#app").innerHTML = '<div class="wrap"><div class="authbox"><h1>Admin</h1><p class="lead">L\'accès admin n\'est pas configuré sur ce site.</p><div class="row"><a class="btn" href="/">Retour</a></div></div></div>';
     return;
   }
-  if (!pfAllowed("")) { $("#app").innerHTML = pfLockedHtml(); return; }   /* liste blanche : ce profil n'est pas autorisé */
-  $("#app").innerHTML = '<div class="wrap"><form class="authbox" id="login"><h1>Admin</h1><p class="lead">Entre ton mot de passe pour ajouter ou modifier des fiches.</p>' +
-    '<label class="f"><span>Mot de passe</span><input type="password" id="pw" autocomplete="current-password"></label><p class="note" id="autherr"></p>' +
-    '<div class="row"><button class="btn" type="submit">Entrer</button><a class="btn ghost" href="/">Retour</a></div></form></div>';
-  var pw = $("#pw"); if (pw) pw.focus();
+  var hit = ownedId(adminIds()) || ownedId(blIds());
+  if (hit && pfAllowed(pfRole(hit))) { loginAdmin(false, hit); return; }   /* l'ID du profil est dans la liste : connexion directe */
+  $("#app").innerHTML = pfLockedHtml();
 }
 
-function viewSetPassword(first) {
-  if ((CONFIG.ADMINS || []).length || CONFIG.ADMIN_HASH) {
-    $("#app").innerHTML = '<div class="wrap"><div class="authbox"><h1>Mot de passe</h1><p class="lead">Les accès admin sont gérés par le Head admin (ajout, retrait, changement de mot de passe). Demande-lui si tu dois changer le tien.</p><div class="row"><a class="btn" href="/">Retour</a></div></div></div>';
-    return;
-  }
-  var fixed = !!CONFIG.ADMIN_HASH;
-  $("#app").innerHTML = '<div class="wrap"><form class="authbox" id="setpw"><h1>' + (first ? "Crée ton accès" : "Mot de passe") + '</h1>' +
-    '<p class="lead">' + (first ? "Choisis un mot de passe admin. Il te sera demandé pour ajouter ou modifier des fiches." : "Choisis un nouveau mot de passe admin.") + '</p>' +
-    (fixed && !first ? '<p class="note">Le fichier contient déjà un ADMIN_HASH : c\'est lui qui est utilisé. Retire-le du fichier pour que ce nouveau mot de passe compte.</p>' : '') +
-    '<label class="f"><span>Mot de passe (6 caractères minimum)</span><input type="password" id="pw1" autocomplete="new-password"></label>' +
-    '<label class="f"><span>Confirmer</span><input type="password" id="pw2" autocomplete="new-password"></label><p class="note" id="autherr"></p>' +
-    '<div class="row"><button class="btn" type="submit">Enregistrer</button><a class="btn ghost" href="/">Annuler</a></div></form></div>';
-  var p = $("#pw1"); if (p) p.focus();
-}
-
-function viewPasswordDone(hash) {
-  $("#app").innerHTML = '<div class="wrap"><div class="authbox"><h1>C\'est noté</h1>' +
-    '<p class="lead">Ton mot de passe marche sur ce navigateur. Pour l\'utiliser aussi sur d\'autres appareils, colle cette ligne dans le fichier assets/config.js, dans CONFIG, puis remets le fichier en ligne.</p>' +
-    '<pre class="code" id="hashline">ADMIN_HASH: "' + esc(hash) + '",</pre>' +
-    '<div class="row"><button class="btn ghost" type="button" id="copyhash">Copier la ligne</button><a class="btn" href="/">Continuer</a></div></div></div>';
+function viewSetPassword() {
+  $("#app").innerHTML = '<div class="wrap"><div class="authbox"><h1>Accès admin</h1><p class="lead">Il n\'y a plus de mot de passe : l\'accès se fait avec l\'ID de ton profil (Paramètres &gt; Données). Le Head admin ajoute ou retire les accès.</p><div class="row"><a class="btn" href="/">Retour</a></div></div></div>';
 }
 
 /* ===== Head admin : gère la liste des admins (/headadmin) ===== */
 var headDraft = null, blDraft = null;
 function headOk() { return isHead(); }
+function fmtPfId(v) { var c = pfCleanId(v); return c.length === 8 ? c.slice(0, 4) + "-" + c.slice(4) : ""; }
 function configAdmins() {
   var l = [];
-  if (CONFIG.ADMIN_HASH) l.push({ name: "Admin principal", hash: CONFIG.ADMIN_HASH });
-  (CONFIG.ADMINS || []).forEach(function (a) { if (a && a.hash) l.push({ name: String(a.name || "Admin"), hash: a.hash }); });
+  (CONFIG.ADMINS || []).forEach(function (a) { var id = fmtPfId(a && a.id); if (id) l.push({ name: String(a.name || "Admin"), id: id }); });
   return l;
 }
 function configBlUp() {
   var l = [];
-  (CONFIG.BL_UPLOADERS || []).forEach(function (a) { if (a && a.hash) l.push({ name: String(a.name || "Uploadeur BL"), hash: a.hash }); });
+  (CONFIG.BL_UPLOADERS || []).forEach(function (a) { var id = fmtPfId(a && a.id); if (id) l.push({ name: String(a.name || "Uploadeur BL"), id: id }); });
   return l;
 }
 function blLine(list) {
-  return 'BL_UPLOADERS: [' + list.map(function (a) { return '{ name: ' + JSON.stringify(a.name) + ', hash: "' + a.hash + '" }'; }).join(", ") + '],';
+  return 'BL_UPLOADERS: [' + list.map(function (a) { return '{ name: ' + JSON.stringify(a.name) + ', id: ' + JSON.stringify(a.id) + ' }'; }).join(", ") + '],';
 }
 function cleanName(v) { return String(v || "").replace(/[<>"'\\`]/g, "").trim().slice(0, 30); }
 function adminsLine(list) {
-  return 'ADMIN_HASH: "",\nADMINS: [' + list.map(function (a) { return '{ name: ' + JSON.stringify(a.name) + ', hash: "' + a.hash + '" }'; }).join(", ") + '],';
+  return 'ADMINS: [' + list.map(function (a) { return '{ name: ' + JSON.stringify(a.name) + ', id: ' + JSON.stringify(a.id) + ' }'; }).join(", ") + '],';
 }
 function viewHead() {
   var app = $("#app");
@@ -4058,7 +4035,7 @@ function viewHead() {
   var chB = JSON.stringify(blDraft) !== JSON.stringify(configBlUp());
   var changed = chA || chB;
   var headRow = function (a, i, attr) {
-    return '<div style="display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid var(--line)"><b>' + esc(a.name) + '</b><button class="btn danger small" type="button" ' + attr + '="' + i + '">Retirer</button></div>';
+    return '<div style="display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid var(--line)"><span><b>' + esc(a.name) + '</b> <small>' + esc(a.id) + '</small></span><button class="btn danger small" type="button" ' + attr + '="' + i + '">Retirer</button></div>';
   };
   var rows = headDraft.length ? headDraft.map(function (a, i) { return headRow(a, i, "data-headdel"); }).join("") : '<p class="note">Aucun admin pour l\'instant.</p>';
   var blRows = blDraft.length ? blDraft.map(function (a, i) { return headRow(a, i, "data-bldel"); }).join("") : '<p class="note">Aucun uploadeur BL pour l\'instant.</p>';
@@ -4067,15 +4044,15 @@ function viewHead() {
     '<div style="display:grid;gap:4px"><h3 class="note" style="margin:0 0 6px;text-transform:uppercase;letter-spacing:.08em">Admins (' + headDraft.length + ')</h3>' + rows + '</div>' +
     '<form id="headadd" style="display:grid;gap:12px"><h3 class="note" style="margin:0;text-transform:uppercase;letter-spacing:.08em">Ajouter un admin</h3>' +
     '<label class="f"><span>Nom</span><input type="text" id="an" maxlength="30" autocomplete="off"></label>' +
-    '<label class="f"><span>Mot de passe (6 caractères minimum)</span><input type="text" id="ap" autocomplete="off"></label><p class="note" id="autherr"></p>' +
+    '<label class="f"><span>ID de profil (ex : A1B2-C3D4)</span><input type="text" id="ap" autocomplete="off"></label><p class="note" id="autherr"></p>' +
     '<div class="row"><button class="btn ghost" type="submit">Ajouter</button></div></form>' +
     '<div style="display:grid;gap:4px"><h3 class="note" style="margin:0 0 6px;text-transform:uppercase;letter-spacing:.08em">Uploadeurs BL (' + blDraft.length + ')</h3><p class="note" style="margin:0 0 6px">Un uploadeur BL n\'a accès qu\'à l\'onglet BL : il y voit l\'onglet « Ajouter » et ne peut ajouter ou modifier que des fiches BL. Sur le site principal, il n\'a aucun accès admin.</p>' + blRows + '</div>' +
     '<form id="bladd" style="display:grid;gap:12px"><h3 class="note" style="margin:0;text-transform:uppercase;letter-spacing:.08em">Ajouter un uploadeur BL</h3>' +
     '<label class="f"><span>Nom</span><input type="text" id="bn" maxlength="30" autocomplete="off"></label>' +
-    '<label class="f"><span>Mot de passe (6 caractères minimum)</span><input type="text" id="bp" autocomplete="off"></label><p class="note" id="autherr"></p>' +
+    '<label class="f"><span>ID de profil (ex : A1B2-C3D4)</span><input type="text" id="bp" autocomplete="off"></label><p class="note" id="autherr"></p>' +
     '<div class="row"><button class="btn ghost" type="submit">Ajouter</button></div></form>' +
     (changed
-      ? '<div style="display:grid;gap:12px"><h3 class="note" style="margin:0;text-transform:uppercase;letter-spacing:.08em">À publier</h3><p class="note" style="margin:0">Dans CONFIG (assets/config.js), remplace ' + (chA ? 'les lignes ADMIN_HASH et ADMINS' : '') + (chA && chB ? ' et ' : '') + (chB ? 'la ligne BL_UPLOADERS' : '') + ' par ' + (chA && chB ? 'celles-ci' : 'celle-ci') + ', puis remets le fichier en ligne.</p><pre class="code" id="hashline">' + esc((chA ? adminsLine(headDraft) : '') + (chA && chB ? '\n' : '') + (chB ? blLine(blDraft) : '')) + '</pre><div class="row"><button class="btn" type="button" id="copyhash">Copier les lignes</button><button class="btn ghost" type="button" id="head-reset">Annuler les changements</button></div></div>'
+      ? '<div style="display:grid;gap:12px"><h3 class="note" style="margin:0;text-transform:uppercase;letter-spacing:.08em">À publier</h3><p class="note" style="margin:0">Dans CONFIG (assets/config.js), remplace ' + (chA ? 'la ligne ADMINS' : '') + (chA && chB ? ' et ' : '') + (chB ? 'la ligne BL_UPLOADERS' : '') + ' par ' + (chA && chB ? 'celles-ci' : 'celle-ci') + ', puis remets le fichier en ligne.</p><pre class="code" id="hashline">' + esc((chA ? adminsLine(headDraft) : '') + (chA && chB ? '\n' : '') + (chB ? blLine(blDraft) : '')) + '</pre><div class="row"><button class="btn" type="button" id="copyhash">Copier les lignes</button><button class="btn ghost" type="button" id="head-reset">Annuler les changements</button></div></div>'
       : '<p class="note">Aucun changement en attente.</p>') +
     inboxSection() +
     vipHeadSection() +
@@ -4087,22 +4064,20 @@ document.addEventListener("submit", function (e) {
   if (id === "headadd") {
     e.preventDefault();
     if (!headOk()) return;
-    var nm = cleanName($("#an").value), pw = $("#ap").value;
+    var nm = cleanName($("#an").value), pid = fmtPfId($("#ap").value);
     if (!nm) { authError(e.target, "Donne un nom à cet admin"); return; }
-    if (pw.length < 6) { authError(e.target, "6 caractères minimum"); return; }
-    var ph = pwHash(pw);
-    if (headDraft.concat(blDraft || []).some(function (a) { return a.hash === ph; })) { authError(e.target, "Ce mot de passe est déjà utilisé par un autre accès"); return; }
-    headDraft.push({ name: nm, hash: ph });
+    if (!pid) { authError(e.target, "ID invalide : 8 caractères, comme A1B2-C3D4"); return; }
+    if (headDraft.concat(blDraft || []).some(function (a) { return a.id === pid; })) { authError(e.target, "Cet ID est déjà utilisé par un autre accès"); return; }
+    headDraft.push({ name: nm, id: pid });
     viewHead();
   } else if (id === "bladd") {
     e.preventDefault();
     if (!headOk()) return;
-    var bnm = cleanName($("#bn").value), bpw = $("#bp").value;
+    var bnm = cleanName($("#bn").value), bid = fmtPfId($("#bp").value);
     if (!bnm) { authError(e.target, "Donne un nom à cet uploadeur"); return; }
-    if (bpw.length < 6) { authError(e.target, "6 caractères minimum"); return; }
-    var bph = pwHash(bpw);
-    if (headDraft.concat(blDraft).some(function (a) { return a.hash === bph; })) { authError(e.target, "Ce mot de passe est déjà utilisé par un autre accès"); return; }
-    blDraft.push({ name: bnm, hash: bph });
+    if (!bid) { authError(e.target, "ID invalide : 8 caractères, comme A1B2-C3D4"); return; }
+    if (headDraft.concat(blDraft).some(function (a) { return a.id === bid; })) { authError(e.target, "Cet ID est déjà utilisé par un autre accès"); return; }
+    blDraft.push({ name: bnm, id: bid });
     viewHead();
   }
 });
@@ -6469,25 +6444,6 @@ document.addEventListener("submit", function (e) {
       if (err && err.limit) { authError(rf, m); return; }
       authError(rf, "L'envoi a échoué : " + (err instanceof TypeError ? "connexion impossible (ouvre le site depuis son adresse en ligne, pas depuis le fichier sur ton ordinateur)." : (m || "réessaie dans un moment.")));
     });
-  } else if (id === "login") {
-    e.preventDefault();
-    var pwv = $("#pw").value;
-    var ph = pwHash(pwv), hit = "", unlock = false;
-    if (adminHashes().indexOf(ph) > -1) { hit = ph; unlock = true; }
-    else if (blHashes().indexOf(ph) > -1) hit = ph;   /* uploadeur BL */
-    if (!hit) { $("#pw").value = ""; authError(e.target, "Mot de passe incorrect"); return; }
-    if (!pfAllowed(pfRole(hit))) { $("#pw").value = ""; authError(e.target, "Ton profil n'a pas accès à ce compte."); return; }   /* liste blanche */
-    if (unlock) unlockToken(pwv).then(function () { loginAdmin(false, hit); });
-    else loginAdmin(false, hit);
-  } else if (id === "setpw") {
-    e.preventDefault();
-    if (!ADMIN) return;
-    var p1 = $("#pw1").value, p2 = $("#pw2").value;
-    if (p1.length < 6) { authError(e.target, "6 caractères minimum"); return; }
-    if (p1 !== p2) { authError(e.target, "Les deux mots de passe sont différents"); return; }
-    var h = pwHash(p1);
-    try { localStorage.setItem(PWSTORE, h); } catch (err) {}
-    viewPasswordDone(h);
   }
 });
 
@@ -6654,7 +6610,7 @@ function saveJson(obj, name) {
 }
 /* ===== Publication directe sur GitHub (sans re-uploader catalog.json) ===== */
 var GHTOKEY = "noir.ghtoken", GHREPOKEY = "noir.ghrepo";
-function ghToken() { try { return localStorage.getItem(GHTOKEY) || ""; } catch (e) { return ""; } }
+function ghToken() { try { return localStorage.getItem(GHTOKEY) || CONFIG.GITHUB_TOKEN || ""; } catch (e) { return CONFIG.GITHUB_TOKEN || ""; } }
 function ghRepo() { var r = CONFIG.GITHUB_REPO || ""; if (!r) { try { r = localStorage.getItem(GHREPOKEY) || ""; } catch (e) {} } return r; }
 /* Appels GitHub fiables : on réessaie tout seul (coupure réseau, « Failed to fetch », erreur 5xx, limite de débit) au lieu d'échouer une fois sur deux */
 function ghFetch(url, opt, n) {
@@ -6997,15 +6953,6 @@ $("#btn-key").addEventListener("click", function () {
   blConnPaint();
   if (BLUP) return;
   if (!window.crypto || !crypto.subtle) return;
-  var p = window.prompt("Pour que le site retienne la clé sur tous tes appareils, retape ton mot de passe admin (ou annule).");
-  if (!p) return;
-  if (adminHashes().indexOf(pwHash(p)) < 0) { toast("Mot de passe incorrect, la clé reste seulement sur ce navigateur"); return; }
-  encToken(k, p).then(function (blob) {
-    $("#app").innerHTML = '<div class="wrap"><div class="authbox"><h1>Clé TMDB retenue</h1>' +
-      '<p class="lead">Colle cette ligne dans le fichier assets/config.js, dans CONFIG (à la place de la ligne TOKEN_ENC existante), puis remets le fichier en ligne. Ensuite la clé se débloque toute seule quand tu te connectes en admin, sur n\'importe quel appareil. Elle est chiffrée : personne ne peut la lire.</p>' +
-      '<pre class="code" id="hashline">TOKEN_ENC: "' + esc(blob) + '",</pre>' +
-      '<div class="row"><button class="btn ghost" type="button" id="copyhash">Copier la ligne</button><a class="btn" href="/">Continuer</a></div></div></div>';
-  }).catch(function () { toast("Impossible de chiffrer la clé ici (ouvre le site en https)"); });
 });
 document.addEventListener("change", function (e) {   /* panneau admin : ajout d'une ou plusieurs photos de profil */
   var t = e.target; if (!t || t.id !== "avfile") return;
