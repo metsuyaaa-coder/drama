@@ -33,6 +33,14 @@ function mac(s) { return crypto.createHmac("sha256", "avis:" + KEY).update(s).di
 function same(a, b) { return crypto.timingSafeEqual(Buffer.from(mac(a)), Buffer.from(mac(b))); }
 function sha(v) { return crypto.createHash("sha256").update(v).digest("hex"); }
 
+/* Listes publiques d'un profil : uniquement des identifiants de fiches */
+var KINDS = ["list", "going", "done", "drop", "films"];
+function lists(v) {
+  var o = {};
+  KINDS.forEach(function (k) { o[k] = (v && Array.isArray(v[k]) ? v[k] : []).map(String).filter(function (i) { return /^[\w.-]{1,40}$/.test(i); }).slice(0, 200); });
+  return o;
+}
+
 /* Retire liens, domaines, invitations, e-mails et numéros. */
 var TLD = "(?:com|net|org|fr|ma|io|co|tv|me|gg|xyz|app|site|online|shop|info|biz|ru|to|cc|link|live|top|vip|club|ly)";
 function clean(v) {
@@ -69,7 +77,7 @@ module.exports = async function (req, res) {
       if (c && op === "modDelReply") await db("HDEL", "r:" + b.id, String(b.rid));
       if (c && op === "modShow") { c.hidden = false; c.reports = []; await db("HSET", "c:" + c.show, c.user, JSON.stringify(c)); }
       if (c && op === "modBan") {
-        await db("SADD", "ban", c.user);
+        await db("SADD", "ban", c.user); await db("DEL", "p:" + c.user);
         for (var id of await db("ZRANGE", "cidx", 0, -1)) { var x = unpack(id); if (x[1] === c.user) await drop(x[0], x[1]);
           else for (var rr of await replies(id)) if (rr.user === c.user) await db("HDEL", "r:" + id, rr.rid); }
         for (var sh of await db("SMEMBERS", "uv:" + c.user)) await db("HDEL", "v:" + sh, c.user);
@@ -92,6 +100,12 @@ module.exports = async function (req, res) {
     var me = /^[0-9a-f]{64}$/.test(String(b.key)) ? sha(b.key) : null;
     var pseudo = clean(b.pseudo).slice(0, 20);
     if (!pseudo || PUB.test(pseudo)) pseudo = "Anonyme";
+    if (op === "profile") {
+      if (limited("pr" + ip, 60, 60000)) return out(429, { error: "Doucement, réessaie dans une minute" });
+      var uid = String(b.uid || ""), pr = /^[0-9a-f]{64}$/.test(uid) ? await json("GET", "p:" + uid) : null;
+      if (!pr) return out(404, { error: "Profil pas encore synchronisé" });
+      return out(200, { pseudo: pr.pseudo || "", avatar: pr.avatar || "", photo: pr.photo || "", owner: uid === await db("GET", "owner"), private: !!pr.private, lists: pr.private ? null : pr.lists || null });
+    }
     if (op !== "list") {
       if (!me) return out(401, { error: "Crée un profil d'abord" });
       if (await db("SISMEMBER", "ban", me)) return out(403, { error: "Profil bloqué" });
@@ -104,10 +118,16 @@ module.exports = async function (req, res) {
     }
     var ref = unpack(b.id), parent = (op === "reply" || op === "report" || op === "delReply") ? await json("HGET", "c:" + ref[0], ref[1]) : null;
     var rk = parent ? "r:" + pack(ref[0], ref[1]) : "";
-    if (op === "post" || op === "reply") {
+    if (op === "post" || op === "reply" || op === "sync") {
+      var was = await json("GET", "p:" + me);
+      /* "sync" ne crée rien : seuls ceux qui ont déjà commenté ont un profil public */
+      if (op === "sync" && !was) return out(200, { known: false });
       var av = /^[\w:]{1,40}$/.test(String(b.avatar || "")) ? String(b.avatar || "") : "";
       var photo = /^data:image\/jpeg;base64,[A-Za-z0-9+\/=]{20,160000}$/.test(String(b.photo)) ? b.photo : "";
-      await db("SET", "p:" + me, JSON.stringify({ avatar: av, photo: photo }));
+      var prof = Object.assign({}, was, { pseudo: pseudo, avatar: av, photo: photo, private: !!b.private });
+      if (prof.private) delete prof.lists; else if (op === "sync") prof.lists = lists(b.lists);
+      await db("SET", "p:" + me, JSON.stringify(prof));
+      if (op === "sync") return out(200, { known: true });
     }
     if (op === "reply") {
       var rt = clean(b.body).slice(0, 300);
@@ -152,7 +172,7 @@ module.exports = async function (req, res) {
     for (var c2 of shown) c2.replies = (await replies(pack(c2.show, c2.user))).filter(function (q) { return q.reports.length < 3 || q.user === me; });
     var who = await people([].concat.apply([], shown.map(function (c) { return [c.user].concat(c.replies.map(function (q) { return q.user; })); })));
     var owner = await db("GET", "owner");
-    function face(x) { return { owner: x.user === owner, pseudo: x.pseudo, avatar: (who[x.user] || {}).avatar || "", photo: (who[x.user] || {}).photo || "", body: x.body, at: x.at, mine: x.user === me }; }
+    function face(x) { return { owner: x.user === owner, uid: x.user, pseudo: (who[x.user] || {}).pseudo || x.pseudo, avatar: (who[x.user] || {}).avatar || "", photo: (who[x.user] || {}).photo || "", body: x.body, at: x.at, mine: x.user === me }; }
     return out(200, {
       up: votes.filter(function (v) { return v === 1; }).length, down: votes.filter(function (v) { return v === -1; }).length,
       vote: me ? +(await db("HGET", "v:" + show, me) || 0) : 0,
