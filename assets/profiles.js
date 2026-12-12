@@ -453,6 +453,35 @@ function init() {
   else try { sessionStorage.setItem(SESS, "1"); } catch (e) {}
   startSync();
 }
-window.PF = { html: avHTML, open: open, current: cur, list: metas, refresh: function () { paintBtn(); if (scr && mode === "choose") render(); } };
+/* ===== Export / import du profil (avec « Exporter mes données » des Paramètres) ===== */
+function exportProfile() {
+  var p = cur(); if (!p) return null;
+  var o = { id: p.id, name: p.name, avatar: p.avatar };
+  if (p.photo) o.photo = p.photo;
+  if (p.cloud) o.cloud = { id: p.cloud.id, auth: p.cloud.auth, key: p.cloud.key };
+  return o;
+}
+function importProfile(o, data) {
+  if (!o || typeof o !== "object") return false;
+  var nm = String(o.name || "Profil").replace(/\s+/g, " ").trim().slice(0, 20) || "Profil";
+  var av = avValid(o.avatar, o.photo) ? o.avatar : "k1", ph = av === "me" ? o.photo : "";
+  var cl = null, c = o.cloud;
+  if (c && /^[0-9a-f]{48}$/.test(c.id || "") && /^[0-9a-f]{64}$/.test(c.auth || "") && /^[A-Za-z0-9+\/]{43}=$/.test(c.key || "")) cl = { id: c.id, auth: c.auth, key: c.key, at: 0, last: "" };
+  var ps = metas(), ex = ps.filter(function (p) { return p.id === o.id || (cl && p.cloud && p.cloud.id === cl.id); })[0], id;
+  saveCur();
+  if (ex) { id = ex.id; var patch = { name: nm, avatar: av, photo: ph }; if (cl) patch.cloud = cl; update(id, patch); }
+  else {
+    var base = nm, i = 2;
+    while (ps.some(function (p) { return p.name.toLowerCase() === nm.toLowerCase(); })) nm = base.slice(0, 17) + " " + (i++);
+    id = /^[0-9a-f]{12}$/.test(o.id || "") ? o.id : rid();
+    var pr = { id: id, name: nm, avatar: av, photo: ph, at: Date.now() }; if (cl) pr.cloud = cl;
+    ps.push(pr); saveMetas(ps);
+  }
+  var keep = {}; PF_KEYS.forEach(function (k) { if (data && typeof data[k] === "string") keep[k] = data[k]; });
+  if (id === curId()) applySnap(keep); else jset(DATA + id, keep);
+  select(id);
+  return true;
+}
+window.PF = { html: avHTML, open: open, current: cur, list: metas, exportProfile: exportProfile, importProfile: importProfile, refresh: function () { paintBtn(); if (scr && mode === "choose") render(); } };
 if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init); else init();
 })();

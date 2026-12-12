@@ -1615,7 +1615,7 @@ function stBody(t) {
       '<div class="spanel codebox" id="codebox" hidden><textarea id="codetxt" spellcheck="false" autocomplete="off" autocapitalize="off" aria-label="Code de transfert"></textarea><p class="codemsg" id="codemsg" role="status"></p><div class="row"><button type="button" class="btn small" id="codego"></button><button type="button" class="btn ghost small" data-codeclose>Fermer</button></div></div></div>' +
       '<div class="stsec"><div class="stlbl">Sauvegarde</div>' +
       '<p class="stnote">Ta liste, tes épisodes vus, ta reprise de lecture et tes réglages sont enregistrés sur cet appareil. Exporte-les pour les retrouver sur un autre appareil.</p>' +
-      stAction("up", "Exporter mes données", "Télécharge un fichier de sauvegarde.", "data-dexport", "Exporter", false, 0) +
+      stAction("up", "Exporter mes données", "Télécharge un fichier de sauvegarde avec ton profil. Garde-le privé.", "data-dexport", "Exporter", false, 0) +
       stAction("down", "Importer mes données", "Restaure une sauvegarde exportée avant.", "data-dimport", "Importer", true, 1) +
       '<input type="file" id="dfile" accept="application/json,.json" hidden></div>' +
       '<div class="stsec"><div class="stlbl">Zone sensible</div>' +
@@ -1692,6 +1692,7 @@ var USER_KEYS = ["noir.seen", "noir.list", "noir.resume", "noir.prefs", "noir.fi
 function exportData() {
   var out = { app: "dramabym", v: 1, at: new Date().toISOString(), data: {} };
   USER_KEYS.forEach(function (k) { try { var v = localStorage.getItem(k); if (v != null) out.data[k] = v; } catch (e) {} });
+  try { var pfx = window.PF && PF.exportProfile ? PF.exportProfile() : null; if (pfx) out.profile = pfx; } catch (e) {}   /* profil actif : nom, photo, ID et lien de sauvegarde en ligne */
   var a = document.createElement("a");
   a.href = URL.createObjectURL(new Blob([JSON.stringify(out, null, 2)], { type: "application/json" }));
   a.download = "dramabym-donnees.json";
@@ -1704,6 +1705,11 @@ function importData(file) {
   r.onload = function () {
     var o; try { o = JSON.parse(r.result); } catch (e) { toast("Fichier invalide"); return; }
     if (!o || o.app !== "dramabym" || !o.data || typeof o.data !== "object") { toast("Ce fichier n'est pas une sauvegarde DramaByM"); return; }
+    if (o.profile && window.PF && PF.importProfile) {   /* fichier avec profil : on recrée le profil (même ID) et on lui remet ses données */
+      var fit = o.data["noir.fit"]; if (typeof fit === "string") { try { localStorage.setItem("noir.fit", fit); } catch (e) {} }
+      var done = false; try { done = PF.importProfile(o.profile, o.data); } catch (e) {}
+      if (done) { toast("Profil et données importés, rechargement…"); return; }
+    }
     var n = 0;
     USER_KEYS.forEach(function (k) {
       var v = o.data[k]; if (typeof v !== "string") return;
