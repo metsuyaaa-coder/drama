@@ -59,6 +59,11 @@ module.exports = async function (req, res) {
     if (op.indexOf("mod") === 0) {
       if (limited("mod" + ip, 60, 600000)) return out(429, { error: "Trop d'essais" });
       if (!E.MOD_PASSWORD || !same(String(b.mod || ""), E.MOD_PASSWORD)) return out(401, { error: "Mot de passe modération incorrect" });
+      /* le profil du Head admin reçoit le badge ADMIN dans les commentaires */
+      if (op === "modOwner") {
+        if (!/^[0-9a-f]{64}$/.test(String(b.key))) return out(401, { error: "Choisis d'abord un profil" });
+        await db("SET", "owner", sha(b.key));
+      }
       var t = unpack(b.id), c = t[0] ? await json("HGET", "c:" + t[0], t[1]) : null;
       if (c && op === "modDel") await drop(c.show, c.user);
       if (c && op === "modDelReply") await db("HDEL", "r:" + b.id, String(b.rid));
@@ -146,7 +151,8 @@ module.exports = async function (req, res) {
     var shown = cm.filter(function (c) { return !c.hidden || c.user === me; }).slice(0, 100);
     for (var c2 of shown) c2.replies = (await replies(pack(c2.show, c2.user))).filter(function (q) { return q.reports.length < 3 || q.user === me; });
     var who = await people([].concat.apply([], shown.map(function (c) { return [c.user].concat(c.replies.map(function (q) { return q.user; })); })));
-    function face(x) { return { pseudo: x.pseudo, avatar: (who[x.user] || {}).avatar || "", photo: (who[x.user] || {}).photo || "", body: x.body, at: x.at, mine: x.user === me }; }
+    var owner = await db("GET", "owner");
+    function face(x) { return { owner: x.user === owner, pseudo: x.pseudo, avatar: (who[x.user] || {}).avatar || "", photo: (who[x.user] || {}).photo || "", body: x.body, at: x.at, mine: x.user === me }; }
     return out(200, {
       up: votes.filter(function (v) { return v === 1; }).length, down: votes.filter(function (v) { return v === -1; }).length,
       vote: me ? +(await db("HGET", "v:" + show, me) || 0) : 0,
