@@ -145,12 +145,16 @@ module.exports = async function (req, res) {
       if (!parent || parent.hidden) return out(404, { error: "Commentaire introuvable" });
       if (rt.length < 2 || PUB.test(rt)) return out(400, { error: "Réponse vide ou publicitaire" });
       var have = await replies(pack(ref[0], ref[1]));
-      if (have.length >= 50 || have.filter(function (q) { return q.user === me; }).length >= 5) return out(429, { error: "Limite de réponses atteinte" });
+      if (have.length >= 50 || have.filter(function (q) { return q.user === me; }).length >= 20) return out(429, { error: "Limite de réponses atteinte" });
+      /* réponse à une réponse : on garde à qui elle s'adresse */
+      var to = b.rid ? have.filter(function (q) { return q.rid === String(b.rid); })[0] : null;
+      if (b.rid && !to) return out(404, { error: "Ce message n'existe plus" });
       var rid = Date.now().toString(36) + crypto.randomBytes(4).toString("hex");
-      await db("HSET", rk, rid, JSON.stringify({ rid: rid, user: me, pseudo: pseudo, body: rt, at: new Date().toISOString(), reports: [] }));
-      if (parent.user !== me) {   /* cloche de l'auteur du commentaire */
-        await db("LPUSH", "n:" + parent.user, JSON.stringify({ rid: rid, cid: pack(ref[0], ref[1]), sid: parent.show, name: parent.name, from: pseudo, text: rt.slice(0, 120), at: Date.now() }));
-        await db("LTRIM", "n:" + parent.user, 0, 29);
+      await db("HSET", rk, rid, JSON.stringify({ rid: rid, user: me, pseudo: pseudo, body: rt, at: new Date().toISOString(), reports: [], to: to ? to.rid : undefined, toUid: to ? to.user : undefined, toName: to ? to.pseudo : undefined }));
+      /* cloche : l'auteur du commentaire et la personne à qui on répond */
+      for (var dest of new Set([parent.user, to ? to.user : parent.user])) if (dest !== me) {
+        await db("LPUSH", "n:" + dest, JSON.stringify({ rid: rid, cid: pack(ref[0], ref[1]), sid: parent.show, name: parent.name, from: pseudo, text: rt.slice(0, 120), at: Date.now() }));
+        await db("LTRIM", "n:" + dest, 0, 29);
       }
     }
     if (parent && (op === "delReply" || (op === "report" && b.rid))) {
@@ -181,13 +185,13 @@ module.exports = async function (req, res) {
     var votes = (await db("HVALS", "v:" + show)).map(Number);
     var shown = cm.filter(function (c) { return !c.hidden || c.user === me; }).slice(0, 100);
     for (var c2 of shown) c2.replies = (await replies(pack(c2.show, c2.user))).filter(function (q) { return q.reports.length < 3 || q.user === me; });
-    var who = await people([].concat.apply([], shown.map(function (c) { return [c.user].concat(c.replies.map(function (q) { return q.user; })); })));
+    var who = await people([].concat.apply([], shown.map(function (c) { return [c.user].concat(c.replies.map(function (q) { return q.user; }), c.replies.map(function (q) { return q.toUid; }).filter(Boolean)); })));
     var owner = await db("GET", "owner");
     function face(x) { return { owner: x.user === owner, uid: x.user, pseudo: (who[x.user] || {}).pseudo || x.pseudo, avatar: (who[x.user] || {}).avatar || "", photo: (who[x.user] || {}).photo || "", body: x.body, at: x.at, mine: x.user === me }; }
     return out(200, {
       up: votes.filter(function (v) { return v === 1; }).length, down: votes.filter(function (v) { return v === -1; }).length,
       vote: me ? +(await db("HGET", "v:" + show, me) || 0) : 0,
-      list: shown.map(function (c) { return Object.assign(face(c), { id: pack(c.show, c.user), replies: c.replies.map(function (q) { return Object.assign(face(q), { rid: q.rid }); }) }); })
+      list: shown.map(function (c) { return Object.assign(face(c), { id: pack(c.show, c.user), replies: c.replies.map(function (q) { return Object.assign(face(q), { rid: q.rid, to: q.to, toName: q.to ? (who[q.toUid] || {}).pseudo || q.toName : undefined }); }) }); })
     });
   } catch (e) { console.error(e); return out(500, { error: "Erreur serveur" }); }
 };
