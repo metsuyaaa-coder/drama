@@ -26,6 +26,9 @@
     ".av-c{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:16px;max-width:720px;margin-top:10px;overflow-wrap:anywhere}.av-c p{margin:6px 0 10px;line-height:1.5}.av-c small{color:var(--dim);font-size:12px}",
     ".av-f,.av-r{display:flex;gap:12px;align-items:flex-start}.av-bd{flex:1;min-width:0}.av-hd{display:flex;flex-wrap:wrap;gap:8px;align-items:baseline}.av-act{display:flex;flex-wrap:wrap;gap:16px}.av-act .av-b{background:none;border:0;padding:2px 0;font-size:12px;color:var(--dim)}.av-act .av-b:hover{color:var(--fg)}.av-act svg{width:15px;height:15px}",
     ".av-adm{background:#e5252a;color:#fff;border-radius:0;padding:2px 6px;font:800 11px/1.3 var(--body);letter-spacing:.06em;align-self:center}",
+    ".av-u{background:none;border:0;padding:0;color:inherit;font:inherit;cursor:pointer;flex:none}.av-hd .av-u:hover{text-decoration:underline}",
+    "#av-modal{position:fixed;inset:0;z-index:999;margin:0;background:rgba(0,0,0,.75);display:flex;align-items:center;justify-content:center;padding:16px}.av-sheet{background:var(--bg);color:var(--fg);border:1px solid var(--line);width:100%;max-width:720px;max-height:85vh;overflow:auto;padding:20px}.av-sheet .av-x{float:right}.av-top{align-items:center;font-size:20px}.av-sheet h3{margin:22px 0 10px}",
+    ".av-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:10px}.av-grid a{color:var(--fg);text-decoration:none;font-size:12px}.av-grid img{display:block;width:100%;aspect-ratio:2/3;object-fit:cover;margin-bottom:4px}",
     ".av-r{margin-top:14px;padding-top:14px;border-top:1px solid var(--line)}.av-r p{margin-bottom:6px}.av-c .av-comp{margin:14px 0 0}.av-c .av-cm{background:var(--bg)}",
     ".av-lks{display:grid;gap:8px;max-width:720px}.av-lk{display:flex;align-items:center;gap:14px;padding:12px 16px;background:var(--panel);border:1px solid var(--line);color:var(--fg);text-decoration:none}.av-lk span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:700}.av-lk b,.av-lk small{display:inline-flex;gap:6px;align-items:center;font-size:14px}.av-lk small{color:var(--dim)}.av-lk:hover{border-color:var(--fg)}",
     ".av-b.av-pop{animation:avpop .5s}.av-b.av-pop svg{animation:avspin .6s}.av-new{animation:avin .6s both}.av-more{animation:avin .45s both}",
@@ -51,7 +54,7 @@
   }
   async function api(o) {
     var p = prof();
-    if (p) { o.key = await pkey(p); o.pseudo = p.name; if (o.op === "post" || o.op === "reply") { o.avatar = p.avatar; o.photo = p.photo || ""; } }
+    if (p) { o.key = await pkey(p); o.pseudo = p.name; o.private = !!PREFS.private; if (o.op === "post" || o.op === "reply" || o.op === "sync") { o.avatar = p.avatar; o.photo = p.photo || ""; } }
     var r = await fetch("/api/avis", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(o) });
     var j = await r.json().catch(function () { return {}; });
     if (!r.ok) throw new Error(j.error || "Erreur");
@@ -65,7 +68,72 @@
     var m = Math.floor((Date.now() - new Date(d)) / 60000);
     return m < 1 ? "à l'instant" : m < 60 ? "il y a " + m + " min" : m < 1440 ? "il y a " + Math.floor(m / 60) + " h" : m < 10080 ? "il y a " + Math.floor(m / 1440) + " j" : new Date(d).toLocaleDateString("fr-FR");
   }
-  function body(x, actions, extra) { return pic(x) + '<div class="av-bd"><div class="av-hd"><b>' + esc(x.pseudo) + '</b>' + (x.owner ? '<span class="av-adm">ADMIN</span>' : '') + '<small>' + ago(x.at) + '</small></div><p>' + esc(x.body) + '</p><div class="av-act">' + actions + '</div>' + (extra || "") + '</div>'; }
+  function who(x, inner) { return '<button type="button" class="av-u" data-av="view" data-id="' + x.uid + '" aria-label="Voir le profil de ' + esc(x.pseudo) + '">' + inner + '</button>'; }
+  var ADM = '<span class="av-adm">ADMIN</span>';
+
+  /* ---- Synchro du profil public (pseudo, photo, listes) ---- */
+  function publicLists() {
+    var o = { list: [], going: [], done: [], drop: [], films: [] }, seen = readSeen(), res = readResume(), drop = readDropped();
+    function ok(id) { var f = byId(id); return f && !f.bl ? f : null; }   /* les fiches BL ne sont jamais publiées */
+    o.list = readList().filter(ok);
+    Object.keys(Object.assign({}, res, seen)).forEach(function (id) {
+      var f = ok(id); if (!f) return;
+      if (drop[id]) return o.drop.push(id);
+      if (isMovie(f)) return o.films.push(id);
+      var n = 0, t = 0;
+      (f.seasons || []).forEach(function (se) { (se.episodes || []).forEach(function (ep) { t++; if (seen[id] && seen[id][epKey(se, ep)]) n++; }); });
+      (t && n >= t ? o.done : o.going).push(id);
+    });
+    return o;
+  }
+  var syncing = false;
+  async function sync() {
+    var p = prof(); if (!p || syncing || !db.length) return false;
+    syncing = true; var changed = false;
+    try {
+      var l = publicLists(), k = "dbm.avis.sync." + p.id;
+      var sig = JSON.stringify([p.name, p.avatar, p.photo || "", !!PREFS.private, l]);
+      var h = 5381; for (var i = 0; i < sig.length; i++) h = ((h << 5) + h + sig.charCodeAt(i)) | 0;
+      if (localStorage.getItem(k) !== String(h)) {
+        var j = await api({ op: "sync", lists: PREFS.private ? null : l });
+        localStorage.setItem(k, String(h)); changed = !!j.known;
+      }
+    } catch (e) {}
+    syncing = false; return changed;
+  }
+  async function refresh() {
+    if (!(await sync()) || !sid || !document.getElementById("av")) return;
+    try { var id = sid, d = await api({ op: "list", show: id }); if (id === sid) { data = d; draw(); } } catch (e) {}
+  }
+  setTimeout(refresh, 2500); setInterval(function () { if (!document.hidden) refresh(); }, 15000);
+  document.addEventListener("visibilitychange", function () { if (!document.hidden) refresh(); });
+
+  /* ---- Fenêtre de profil ---- */
+  var TITLES = [["list", "Ma liste"], ["going", "En cours"], ["done", "Terminés"], ["films", "Films regardés"], ["drop", "Abandonnés"]];
+  function closeProfile() { var m = document.getElementById("av-modal"); if (m) m.remove(); }
+  async function showProfile(uid) {
+    closeProfile();
+    var m = document.createElement("div"); m.id = "av-modal"; m.className = "av";
+    var x = '<button type="button" class="av-b av-x" data-av="close">Fermer</button>';
+    m.innerHTML = '<div class="av-sheet" role="dialog" aria-modal="true" aria-label="Profil">' + x + '<p class="note">Chargement…</p></div>';
+    document.body.appendChild(m);
+    var sheet = m.firstChild;
+    try {
+      await sync();
+      var j = await api({ op: "profile", uid: uid });
+      var rows = j.private ? '<p class="note">Ce profil est privé.</p>' : TITLES.map(function (t) {
+        var items = ((j.lists || {})[t[0]] || []).map(function (id) { return byId(id); }).filter(function (f) { return f && !f.bl; });
+        return items.length ? '<h3>' + t[1] + ' (' + items.length + ')</h3><div class="av-grid">' + items.map(function (f) {
+          return '<a href="/serie/' + esc(f.id) + '" data-av="close">' + (f.poster ? '<img loading="lazy" src="' + esc(th(f.poster)) + '" alt="">' : '') + '<span>' + esc(f.name) + '</span></a>';
+        }).join("") + '</div>' : "";
+      }).join("") || '<p class="note">Rien à afficher pour l\'instant.</p>';
+      sheet.innerHTML = x + '<div class="av-hd av-top">' + pic(j) + '<b>' + esc(j.pseudo) + '</b>' + (j.owner ? ADM : '') + '</div>' + rows;
+    } catch (e) { sheet.innerHTML = x + '<p class="note">' + esc(e.message) + '</p>'; }
+  }
+  document.addEventListener("keydown", function (e) { if (e.key === "Escape") closeProfile(); });
+  document.addEventListener("click", function (e) { if (e.target.id === "av-modal") closeProfile(); });
+
+  function body(x, actions, extra) { return who(x, pic(x)) + '<div class="av-bd"><div class="av-hd">' + who(x, '<b>' + esc(x.pseudo) + '</b>') + (x.owner ? ADM : '') + '<small>' + ago(x.at) + '</small></div><p>' + esc(x.body) + '</p><div class="av-act">' + actions + '</div>' + (extra || "") + '</div>'; }
   function btn(a, icon, label, id, rid) { return '<button type="button" class="av-b" data-av="' + a + '" data-id="' + (id || "") + '" data-rid="' + (rid || "") + '">' + ic(icon) + label + '</button>'; }
   function comp(me, cls, max, hint, value, a, label, id) {
     return '<div class="av-comp">' + pic(me) + '<div class="av-cm"><textarea class="' + cls + '" rows="1" maxlength="' + max + '" placeholder="' + hint + '">' + esc(value) + '</textarea><div class="av-foot"><span class="av-n">' + value.length + '/' + max + '</span><button type="button" class="av-b av-send" data-av="' + a + '" data-id="' + (id || "") + '">' + ic("send") + label + '</button></div></div></div>';
@@ -105,6 +173,7 @@
     var row = app.querySelector(".detail .row");
     if (row && !document.getElementById("av-v")) row.insertAdjacentHTML("afterend", '<div id="av-v"></div>');
     sid = String(id); data = null; editing = false; replyTo = ""; limit = 7;
+    await sync();
     try { var d = await api({ op: "list", show: sid }); if (sid === String(id)) { data = d; draw(); goReply(); } } catch (e) { el.innerHTML = ""; }
   }
 
@@ -184,6 +253,8 @@
   document.addEventListener("click", async function (e) {
     var t = e.target.closest && e.target.closest("[data-av]"); if (!t) return;
     var a = t.dataset.av, id = t.dataset.id, val = function (s) { var n = document.querySelector(s); return n ? n.value : ""; };
+    if (a === "close") return closeProfile();
+    if (a === "view") return showProfile(id);
     if (a === "modin") { mod = val("#av-m"); try { sessionStorage.setItem("dbm.mod", mod); } catch (x) {} return modLoad(); }
     if (/^mod/.test(a)) { /* 2 clics pour supprimer ou bannir */
       if (a !== "modShow" && a !== "modOwner" && !t.dataset.sure) { t.dataset.sure = 1; t.textContent = "Confirmer ?"; return; }
@@ -199,6 +270,7 @@
       var h = document.querySelector(".detail h1"), v = +t.dataset.v;
       data = await api({ op: a, show: sid, id: id, name: h ? h.textContent.trim() : "", rid: t.dataset.rid, body: val(a === "reply" ? ".av-rep" : ".av-main"), v: data.vote === v ? 0 : v });
       if (a === "post" || a === "del" || a === "reply") { document.querySelectorAll(a === "reply" ? ".av-rep" : ".av-main").forEach(function (n) { n.remove(); }); if (a === "reply") replyTo = ""; else editing = false; }
+      if (a === "post" || a === "reply") { localStorage.removeItem("dbm.avis.sync." + prof().id); sync(); }
       draw();
       var fx = a === "vote" ? data.vote === v && document.querySelector('#av-v [data-v="' + v + '"]') : a === "post" ? data.list.filter(function (c) { return c.mine; }).length && document.querySelector('#av [data-c="' + data.list.filter(function (c) { return c.mine; })[0].id + '"]') : a === "reply" ? Array.from(document.querySelectorAll('#av [data-c="' + id + '"] .av-r')).pop() : null;
       if (fx) fx.classList.add(a === "vote" ? "av-pop" : "av-new");
@@ -227,6 +299,15 @@
     document.querySelectorAll(".seasons .epc.next").forEach(function (c) { c.classList.remove("next"); });
     b.closest(".epc").classList.add("next");
   }, true);
+  var sb = stBody;
+  stBody = function (t) {
+    var h = sb.apply(this, arguments);
+    if (t !== "general") return h;
+    return h + '<div class="stsec"><div class="stlbl">Profil public</div><p class="stnote">Quand tu commentes, les autres peuvent ouvrir ton profil et voir ta liste et ce que tu as regardé (jamais les fiches BL).</p><div class="stlist">' +
+      stSwitch("private", "Rendre mon profil privé", "Ta liste et tes vus sont cachés aux autres.", PREFS.private, "lang", 0) + '</div></div>';
+  };
+  document.addEventListener("click", function (e) { if (e.target.closest && e.target.closest('[data-pref="private"]')) setTimeout(sync, 0); });
+  if (curPath() === "/parametres") viewSettings();
   var vs = viewSerie; viewSerie = function (id) { var r = vs.apply(this, arguments); mount(id); return r; };
   var tl = panTabList; panTabList = function () { var l = tl(); l.push(["mod", "Modération", "key", 0]); return l; };
   var pb = panBody; panBody = function (t) { return t === "mod" ? '<div id="av-mod" class="av"></div>' : pb(t); };
