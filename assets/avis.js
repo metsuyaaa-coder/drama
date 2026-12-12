@@ -264,7 +264,7 @@
   var ni = nItemHTML;
   nItemHTML = function (x) {
     var n = x.n;
-    if (n && n.kind === "fixed") return '<div class="nitem' + (x.read ? "" : " unread") + '"><span class="ni">' + ic("check") + '</span><span class="nt"><b>Ça remarche !</b><p>Le lien que tu as signalé a été réparé.' + (n.text ? " " + esc(n.text) : "") + '</p><small>' + esc(nAgo(n.at)) + ' · ' + esc(n.name + (n.sub ? " · " + n.sub : "")) + '</small></span><button type="button" class="nx" data-nrm="' + esc(x.id) + '" aria-label="Supprimer la notification">' + nsvg("x") + '</button></div>';
+    if (n && n.kind === "fixed") return '<div class="nitem' + (x.read ? "" : " unread") + '"><span class="ni">' + ic("check") + '</span><span class="nt"><b>' + (n.text ? "Le support t\'a laissé une note" : "Ça remarche !") + '</b><p>' + (n.text ? "À propos de ton signalement : « " + esc(n.text) + " »" : "Le lien que tu as signalé a été réparé.") + '</p><small>' + (n.text ? "Ça remarche · " : "") + esc(nAgo(n.at)) + ' · ' + esc(n.name + (n.sub ? " · " + n.sub : "")) + '</small></span><button type="button" class="nx" data-nrm="' + esc(x.id) + '" aria-label="Supprimer la notification">' + nsvg("x") + '</button></div>';
     if (!n || n.kind !== "reply") return ni.apply(this, arguments);
     return '<div class="nitem lk' + (x.read ? "" : " unread") + '"><span class="ni">' + ic("reply") + '</span><span class="nt"><b>' + esc(n.from) + ' t\'a répondu</b><p>' + esc(n.text) + '</p><small>' + esc(nAgo(n.at)) + ' · ' + esc(n.name) + '</small></span>' +
       '<button type="button" class="nx" data-nrm="' + esc(x.id) + '" aria-label="Supprimer la notification">' + nsvg("x") + '</button>' +
