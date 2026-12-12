@@ -27,8 +27,7 @@
     ".av-f,.av-r{display:flex;gap:12px;align-items:flex-start}.av-bd{flex:1;min-width:0}.av-hd{display:flex;flex-wrap:wrap;gap:8px;align-items:baseline}.av-act{display:flex;flex-wrap:wrap;gap:16px}.av-act .av-b{background:none;border:0;padding:2px 0;font-size:12px;color:var(--dim)}.av-act .av-b:hover{color:var(--fg)}.av-act svg{width:15px;height:15px}",
     ".av-adm{background:#e5252a;color:#fff;border-radius:0;padding:2px 6px;font:800 11px/1.3 var(--body);letter-spacing:.06em;align-self:center}",
     ".av-u{background:none;border:0;padding:0;color:inherit;font:inherit;cursor:pointer;flex:none}.av-hd .av-u:hover{text-decoration:underline}",
-    "#av-modal{position:fixed;inset:0;z-index:999;margin:0;background:rgba(0,0,0,.75);display:flex;align-items:center;justify-content:center;padding:16px}.av-sheet{background:var(--bg);color:var(--fg);border:1px solid var(--line);width:100%;max-width:720px;max-height:85vh;overflow:auto;padding:20px}.av-sheet .av-x{float:right}.av-top{align-items:center;font-size:20px}.av-sheet h3{margin:22px 0 10px}",
-    ".av-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:10px}.av-grid a{color:var(--fg);text-decoration:none;font-size:12px}.av-grid img{display:block;width:100%;aspect-ratio:2/3;object-fit:cover;margin-bottom:4px}",
+    ".av-pf{display:block}.av-user{padding-bottom:40px}.av-title .av-pf{width:76px;height:76px;border-radius:14px}.av-title .av-pf img,.av-title .av-pf svg{display:block;width:100%;height:100%;object-fit:cover}.av-title .av-adm{vertical-align:middle}.av-user .mlgrid{margin-top:24px}",
     ".av-r{margin-top:14px;padding-top:14px;border-top:1px solid var(--line)}.av-r p{margin-bottom:6px}.av-c .av-comp{margin:14px 0 0}.av-c .av-cm{background:var(--bg)}",
     ".av-lks{display:grid;gap:8px;max-width:720px}.av-lk{display:flex;align-items:center;gap:14px;padding:12px 16px;background:var(--panel);border:1px solid var(--line);color:var(--fg);text-decoration:none}.av-lk span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:700}.av-lk b,.av-lk small{display:inline-flex;gap:6px;align-items:center;font-size:14px}.av-lk small{color:var(--dim)}.av-lk:hover{border-color:var(--fg)}",
     ".av-b.av-pop{animation:avpop .5s}.av-b.av-pop svg{animation:avspin .6s}.av-new{animation:avin .6s both}.av-more{animation:avin .45s both}",
@@ -108,30 +107,46 @@
   setTimeout(refresh, 2500); setInterval(function () { if (!document.hidden) refresh(); }, 15000);
   document.addEventListener("visibilitychange", function () { if (!document.hidden) refresh(); });
 
-  /* ---- Fenêtre de profil ---- */
-  var TITLES = [["list", "Ma liste"], ["going", "En cours"], ["done", "Terminés"], ["films", "Films regardés"], ["drop", "Abandonnés"]];
-  function closeProfile() { var m = document.getElementById("av-modal"); if (m) m.remove(); }
-  async function showProfile(uid) {
-    closeProfile();
-    var m = document.createElement("div"); m.id = "av-modal"; m.className = "av";
-    var x = '<button type="button" class="av-b av-x" data-av="close">Fermer</button>';
-    m.innerHTML = '<div class="av-sheet" role="dialog" aria-modal="true" aria-label="Profil">' + x + '<p class="note">Chargement…</p></div>';
-    document.body.appendChild(m);
-    var sheet = m.firstChild;
+  /* ---- Page Ma liste d'un autre profil : /ma-liste/u/<id> ---- */
+  var UTABS = [["list", "Ma liste", "bookmark"], ["going", "En cours", "eye"], ["done", "Terminés", "check"], ["drop", "Abandonnés", "x"]];
+  var user = { uid: "", data: null, tab: "list", at: 0 };
+  function userItems(k) {
+    var l = user.data.lists || {}, ids = (l[k] || []).concat(k === "done" ? l.films || [] : []);
+    return ids.map(function (id) { return byId(id); }).filter(function (f) { return f && !f.bl; });
+  }
+  function userPaint() {
+    var j = user.data, app = document.getElementById("app");
+    var tabs = UTABS.map(function (t) { return '<button type="button" class="mlt' + (t[0] === user.tab ? " on" : "") + '" role="tab" aria-selected="' + (t[0] === user.tab) + '" data-avtab="' + t[0] + '">' + nsvg(t[2]) + '<b>' + (j.private ? 0 : userItems(t[0]).length) + '</b><span class="l">' + t[1] + '</span></button>'; }).join("");
+    var items = j.private ? [] : userItems(user.tab);
+    var empty = '<div class="mlempty"><h3>' + (j.private ? "Profil privé" : "Rien ici") + '</h3><p>' + (j.private ? "Cette personne a caché sa liste." : "Cet onglet est vide pour l\'instant.") + '</p></div>';
+    var n = 0; UTABS.forEach(function (t, i) { if (t[0] === user.tab) n = i; });
+    app.innerHTML = '<div class="av-user"><div class="mlhero"><div class="wrap"><div class="mltitle av-title">' + pic(j) +
+      '<div class="mlhead"><h1>' + esc(j.pseudo) + (j.owner ? ' ' + ADM : '') + '</h1><p class="note">Sa liste · lecture seule</p></div></div>' +
+      (j.private ? '' : '<div class="mltabs four" data-i="' + n + '" role="tablist"><span class="mlind"></span>' + tabs + '</div>') +
+      '</div></div><div class="wrap">' + (items.length ? '<div class="mlgrid">' + items.map(function (f, i) { return mlCard(f, i, "ro"); }).join("") + '</div>' : empty) + '</div></div>';
+    document.title = j.pseudo + " · DramaByM";
+  }
+  async function userPage(uid) {
+    if (user.uid === uid && user.data && Date.now() - user.at < 60000) return userPaint();
+    if (user.uid !== uid) { user.uid = uid; user.tab = "list"; }
+    user.data = null;
+    var app = document.getElementById("app");
+    app.innerHTML = '<div class="wrap"><p class="note" style="margin-top:60px">Chargement…</p></div>';
+    var here = function () { return curPath() === "/ma-liste/u/" + uid; };
     try {
       await sync();
       var j = await api({ op: "profile", uid: uid });
-      var rows = j.private ? '<p class="note">Ce profil est privé.</p>' : TITLES.map(function (t) {
-        var items = ((j.lists || {})[t[0]] || []).map(function (id) { return byId(id); }).filter(function (f) { return f && !f.bl; });
-        return items.length ? '<h3>' + t[1] + ' (' + items.length + ')</h3><div class="av-grid">' + items.map(function (f) {
-          return '<a href="/serie/' + esc(f.id) + '" data-av="close">' + (f.poster ? '<img loading="lazy" src="' + esc(th(f.poster)) + '" alt="">' : '') + '<span>' + esc(f.name) + '</span></a>';
-        }).join("") + '</div>' : "";
-      }).join("") || '<p class="note">Rien à afficher pour l\'instant.</p>';
-      sheet.innerHTML = x + '<div class="av-hd av-top">' + pic(j) + '<b>' + esc(j.pseudo) + '</b>' + (j.owner ? ADM : '') + '</div>' + rows;
-    } catch (e) { sheet.innerHTML = x + '<p class="note">' + esc(e.message) + '</p>'; }
+      if (!here() || user.uid !== uid) return;
+      user.data = j; user.at = Date.now(); userPaint();
+    } catch (e) { if (here()) app.innerHTML = '<div class="wrap"><p class="note" style="margin-top:60px">' + esc(e.message) + '</p></div>'; }
   }
-  document.addEventListener("keydown", function (e) { if (e.key === "Escape") closeProfile(); });
-  document.addEventListener("click", function (e) { if (e.target.id === "av-modal") closeProfile(); });
+  var USERPATH = /^\/ma-liste\/u\/([0-9a-f]{64})\/?$/;
+  var ml = viewMyList;
+  viewMyList = function () { var m = curPath().match(USERPATH); return m ? userPage(m[1]) : ml.apply(this, arguments); };
+  document.addEventListener("click", function (e) {
+    var t = e.target.closest && e.target.closest("[data-avtab]");
+    if (t && user.data) { user.tab = t.dataset.avtab; userPaint(); }
+  });
 
   function body(x, actions, extra) { return who(x, pic(x)) + '<div class="av-bd"><div class="av-hd">' + who(x, '<b>' + esc(x.pseudo) + '</b>') + (x.owner ? ADM : '') + '<small>' + ago(x.at) + '</small></div><p>' + esc(x.body) + '</p><div class="av-act">' + actions + '</div>' + (extra || "") + '</div>'; }
   function btn(a, icon, label, id, rid) { return '<button type="button" class="av-b" data-av="' + a + '" data-id="' + (id || "") + '" data-rid="' + (rid || "") + '">' + ic(icon) + label + '</button>'; }
@@ -253,8 +268,7 @@
   document.addEventListener("click", async function (e) {
     var t = e.target.closest && e.target.closest("[data-av]"); if (!t) return;
     var a = t.dataset.av, id = t.dataset.id, val = function (s) { var n = document.querySelector(s); return n ? n.value : ""; };
-    if (a === "close") return closeProfile();
-    if (a === "view") return showProfile(id);
+    if (a === "view") return go("/ma-liste/u/" + id);
     if (a === "modin") { mod = val("#av-m"); try { sessionStorage.setItem("dbm.mod", mod); } catch (x) {} return modLoad(); }
     if (/^mod/.test(a)) { /* 2 clics pour supprimer ou bannir */
       if (a !== "modShow" && a !== "modOwner" && !t.dataset.sure) { t.dataset.sure = 1; t.textContent = "Confirmer ?"; return; }
@@ -308,6 +322,7 @@
   };
   document.addEventListener("click", function (e) { if (e.target.closest && e.target.closest('[data-pref="private"]')) setTimeout(sync, 0); });
   if (curPath() === "/parametres") viewSettings();
+  if (USERPATH.test(curPath())) viewMyList();
   var vs = viewSerie; viewSerie = function (id) { var r = vs.apply(this, arguments); mount(id); return r; };
   var tl = panTabList; panTabList = function () { var l = tl(); l.push(["mod", "Modération", "key", 0]); return l; };
   var pb = panBody; panBody = function (t) { return t === "mod" ? '<div id="av-mod" class="av"></div>' : pb(t); };
