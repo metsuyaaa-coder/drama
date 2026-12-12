@@ -30,6 +30,6 @@ module.exports = async function (req, res) {
     rp.fixed = true; await db("SET", "rp:" + rid, JSON.stringify(rp), "EX", 2592000);
     await db("LPUSH", "dn:" + rp.vid, JSON.stringify({ rid: rid, title: rp.title, sub: rp.sub, note: note, at: Date.now() }));
     await db("LTRIM", "dn:" + rp.vid, 0, 29); await db("EXPIRE", "dn:" + rp.vid, 2592000);
-    return page(res, 200, "<h1>C'est envoyé ✓</h1><p>La personne verra « Ça remarche » dans sa cloche à sa prochaine visite.</p>");
+    return page(res, 200, "<h1>C'est envoyé ✓</h1><p>La personne le verra dans sa cloche (avec ta note si tu en as mis une) à sa prochaine visite.</p>");
   } catch (e) { console.error(e); return page(res, 500, "<h1>Erreur</h1><p>Réessaie dans un instant.</p>"); }
 };
