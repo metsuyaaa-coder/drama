@@ -5,6 +5,7 @@
     down: '<path d="M7 13V4H4v9zM7 13l4 8c2 0 3-1.500 2.500-3.500L13 15h6a2 2 0 002-2.300l-1.200-7A2 2 0 0017.800 4H7"/>',
     check: '<path d="M4 12l5 5L20 6"/>',
     chat: '<path d="M4 5h16v11H9l-5 4z"/>', reply: '<path d="M9 7l-5 5 5 5M4 12h10a6 6 0 016 6"/>', pen: '<path d="M4 20l4-1L19 8l-3-3L5 16z"/>',
+    to: '<path d="M5 12h14M13 6l6 6-6 6"/>',
     send: '<path d="M4 12l16-8-6 16-3-7z"/>',
     flag: '<path d="M5 21V4h13l-3 4 3 4H5"/>',
     trash: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>', user: '<circle cx="12" cy="8" r="4"/><path d="M4 21c1-5 15-5 16 0"/>'
@@ -37,6 +38,10 @@
     "#av-v{margin-top:20px}.av-bar{display:inline-flex;border:1px solid var(--line);background:var(--panel)}.av-bar .av-b{justify-content:center;border:0;border-right:1px solid var(--line);border-radius:0;background:none;color:var(--fg);padding:12px 18px;font:700 13px var(--body);letter-spacing:.06em;text-transform:uppercase}.av-bar .av-b:last-child{border-right:0}.av-nb{font-family:var(--mono);letter-spacing:0}",
     "@media (hover:hover){.av-bar .av-b:hover{box-shadow:inset 0 0 0 999px rgba(127,127,127,.14)}}.av-bar .av-b.on{color:#fff}.av-bar .av-b.on[data-v='1']{background:#16a34a}.av-bar .av-b.on[data-v='-1']{background:#e5252a}",
     "@media (max-width:620px){.av-bar{display:flex;width:100%}.av-bar .av-b{flex:1 1 60px;padding:12px 8px}.av-bar .av-b[data-av=goto]{flex:3 1 170px}}",
+    ".av-top{position:relative}.av-top.av-has::after,.av-rs .av-it:not(:last-child)::after{content:'';position:absolute;width:2px;background:var(--line);bottom:0}.av-top.av-has::after{left:20px;top:48px}",
+    ".av-rs{margin-left:54px}.av-it{position:relative;padding-top:14px}.av-it::before{content:'';position:absolute;left:-34px;top:0;width:28px;height:31px;border-left:2px solid var(--line);border-bottom:2px solid var(--line);border-bottom-left-radius:14px}.av-rs .av-it:not(:last-child)::after{left:-34px;top:0}",
+    ".av-rs .av-r{margin:0;padding:0;border:0}.av-c .av-rs .av-comp{margin:0}.av-it>.av-r+.av-comp{padding:12px 0 0 44px}.av-rs .av-send,.av-rs .av-n{white-space:nowrap}@media (max-width:520px){.av-it>.av-r+.av-comp{padding-left:0}.av-rs .av-comp .av-pf{display:none}}.av-rs .av-comp .av-pf{width:32px;height:32px;border-radius:8px}",
+    ".av-to{display:inline-flex;gap:4px;align-items:center;align-self:center;background:none;border:0;padding:0;color:var(--dim);font:700 13px var(--body);cursor:pointer}.av-to:hover{color:var(--fg)}.av .av-to svg{width:13px;height:13px}.av-r.av-hl{animation:avhl 1.6s}@keyframes avhl{0%,60%{background:rgba(127,127,127,.22);box-shadow:0 0 0 6px rgba(127,127,127,.22)}}",
     "@keyframes avpop{40%{transform:scale(1.25)}70%{transform:scale(.94)}}@keyframes avspin{40%{transform:rotate(-18deg) translateY(-3px)}}@keyframes avin{from{opacity:0;transform:translateY(18px) scale(.97)}}",
     "@media (prefers-reduced-motion:reduce){.av *,.av-b{animation:none!important}}html.noanim .av *,html.noanim .av-b{animation:none!important}"
   ].join("");
@@ -63,7 +68,7 @@
   }
 
   /* ---- Fiche ---- */
-  var sid = "", data = null, editing = false, replyTo = "", limit = 7, from = 99999;
+  var sid = "", data = null, editing = false, replyTo = "", replyRid = "", limit = 7, from = 99999;
   function pic(x) { return '<span class="av-pf">' + (PF.html ? PF.html(x.avatar, x.photo, 42) : ic("user")) + '</span>'; }
   function ago(d) {
     var m = Math.floor((Date.now() - new Date(d)) / 60000);
@@ -152,10 +157,10 @@
     if (t && user.data) { user.tab = t.dataset.avtab; userPaint(); }
   });
 
-  function body(x, actions, extra) { return who(x, pic(x)) + '<div class="av-bd"><div class="av-hd">' + who(x, '<b>' + esc(x.pseudo) + '</b>') + (x.owner ? ADM : '') + '<small>' + ago(x.at) + '</small></div><p>' + esc(x.body) + '</p><div class="av-act">' + actions + '</div>' + (extra || "") + '</div>'; }
+  function body(x, actions) { return who(x, pic(x)) + '<div class="av-bd"><div class="av-hd">' + who(x, '<b>' + esc(x.pseudo) + '</b>') + (x.owner ? ADM : '') + (x.to ? '<button type="button" class="av-to" data-av="voir" data-rid="' + esc(x.to) + '" aria-label="En réponse à ' + esc(x.toName) + '">' + ic("to") + '@' + esc(x.toName) + '</button>' : '') + '<small>' + ago(x.at) + '</small></div><p>' + esc(x.body) + '</p><div class="av-act">' + actions + '</div></div>'; }
   function btn(a, icon, label, id, rid) { return '<button type="button" class="av-b" data-av="' + a + '" data-id="' + (id || "") + '" data-rid="' + (rid || "") + '">' + ic(icon) + label + '</button>'; }
-  function comp(me, cls, max, hint, value, a, label, id) {
-    return '<div class="av-comp">' + pic(me) + '<div class="av-cm"><textarea class="' + cls + '" rows="1" maxlength="' + max + '" placeholder="' + hint + '">' + esc(value) + '</textarea><div class="av-foot"><span class="av-n">' + value.length + '/' + max + '</span><button type="button" class="av-b av-send" data-av="' + a + '" data-id="' + (id || "") + '">' + ic("send") + label + '</button></div></div></div>';
+  function comp(me, cls, max, hint, value, a, label, id, rid) {
+    return '<div class="av-comp">' + pic(me) + '<div class="av-cm"><textarea class="' + cls + '" rows="1" maxlength="' + max + '" placeholder="' + hint + '">' + esc(value) + '</textarea><div class="av-foot"><span class="av-n">' + value.length + '/' + max + '</span><button type="button" class="av-b av-send" data-av="' + a + '" data-id="' + (id || "") + '" data-rid="' + (rid || "") + '">' + ic("send") + label + '</button></div></div></div>';
   }
   function size(t) { t.style.height = "auto"; t.style.height = t.scrollHeight + "px"; }
   document.addEventListener("input", function (e) {
@@ -174,9 +179,10 @@
       : (!own || editing) ? comp(p, "av-main", 600, "Écris un commentaire…", draft, "post", own ? "Enregistrer" : "Publier") : "";
     el.innerHTML = '<h2>' + ic("chat") + 'Commentaires (' + data.list.length + ')</h2>' + form +
       (data.list.slice(0, limit).map(function (c, n) {
-        var replies = c.replies.map(function (r) { return '<div class="av-r">' + body(r, r.mine ? btn("delReply", "trash", "Supprimer", c.id, r.rid) : btn("report", "flag", "Signaler", c.id, r.rid)) + '</div>'; }).join("");
-        var write = replyTo === c.id && p ? comp(p, "av-rep", 300, "Répondre à " + esc(c.pseudo) + "…", rdraft, "reply", "Envoyer", c.id) : "";
-        return '<article class="av-c av-f' + (n >= from ? ' av-more' : '') + '" data-c="' + c.id + '">' + body(c, btn("answer", "reply", "Répondre", c.id) + (c.mine ? btn("edit", "pen", "Modifier") + btn("del", "trash", "Supprimer", c.id) : btn("report", "flag", "Signaler", c.id)), replies + write) + '</article>';
+        var write = function (rid, name) { return replyTo === c.id && replyRid === rid && p ? comp(p, "av-rep", 300, "Répondre à " + esc(name) + "…", rdraft, "reply", "Envoyer", c.id, rid) : ""; };
+        var items = c.replies.map(function (r) { return '<div class="av-it"><div class="av-r" data-r="' + r.rid + '">' + body(r, btn("answer", "reply", "Répondre", c.id, r.rid) + (r.mine ? btn("delReply", "trash", "Supprimer", c.id, r.rid) : btn("report", "flag", "Signaler", c.id, r.rid))) + '</div>' + write(r.rid, r.pseudo) + '</div>'; }).join("");
+        var last = write("", c.pseudo); if (last) items += '<div class="av-it">' + last + '</div>';
+        return '<article class="av-c' + (n >= from ? ' av-more' : '') + '" data-c="' + c.id + '"><div class="av-f av-top' + (items ? ' av-has' : '') + '">' + body(c, btn("answer", "reply", "Répondre", c.id) + (c.mine ? btn("edit", "pen", "Modifier") + btn("del", "trash", "Supprimer", c.id) : btn("report", "flag", "Signaler", c.id))) + '</div>' + (items ? '<div class="av-rs">' + items + '</div>' : '') + '</article>';
       }).join("") || '<small class="note">Aucun commentaire. Lance la discussion !</small>') +
       (data.list.length > limit ? '<div class="av-row" style="margin-top:14px"><button type="button" class="av-b" data-av="plus">Afficher plus (' + (data.list.length - limit) + ')</button></div>' : '');
     from = 99999;
@@ -191,7 +197,7 @@
       app.insertBefore(el, node || null); }
     var row = app.querySelector(".detail .row");
     if (row && !document.getElementById("av-v")) row.insertAdjacentHTML("afterend", '<div id="av-v"></div>');
-    sid = String(id); data = null; editing = false; replyTo = ""; limit = 7;
+    sid = String(id); data = null; editing = false; replyTo = ""; replyRid = ""; limit = 7;
     await sync();
     try { var d = await api({ op: "list", show: sid }); if (sid === String(id)) { data = d; draw(); goReply(); } } catch (e) { el.innerHTML = ""; }
   }
@@ -290,7 +296,8 @@
     if (a === "goto") return document.getElementById("av").scrollIntoView({ behavior: "smooth" });
     if (a === "plus") { from = limit; limit += 7; return draw(); }
     if (a === "edit") { editing = true; return draw(); }
-    if (a === "answer") { var o = document.querySelector(".av-rep"); if (o) o.value = ""; replyTo = replyTo === id ? "" : id; return draw(); }
+    if (a === "answer") { var o = document.querySelector(".av-rep"); if (o) o.value = ""; var r = t.dataset.rid || "", same = replyTo === id && replyRid === r; replyTo = same ? "" : id; replyRid = r; draw(); var f = document.querySelector("#av .av-rep"); if (f) f.focus(); return; }
+    if (a === "voir") { var q = t.closest(".av-c").querySelector('[data-r="' + t.dataset.rid + '"]'); if (!q) return toast("Ce message n'est plus là"); q.classList.remove("av-hl"); void q.offsetWidth; q.classList.add("av-hl"); return q.scrollIntoView({ behavior: "smooth", block: "center" }); }
     t.disabled = true;
     try {
       var h = document.querySelector(".detail h1"), v = +t.dataset.v;
